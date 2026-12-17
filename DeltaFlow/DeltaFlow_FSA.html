@@ -1,0 +1,3879 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>DeltaFlow — Interactive DFA &amp; NFA Simulator</title>
+  <!-- DeltaFlow SVG Favicon -->
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64' fill='none'%3E%3Cdefs%3E%3ClinearGradient id='df-bg' x1='0' y1='0' x2='64' y2='64' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%230f172a'/%3E%3Cstop offset='100%25' stop-color='%231e1b4b'/%3E%3C/linearGradient%3E%3ClinearGradient id='df-ring' x1='18' y1='12' x2='46' y2='52' gradientUnits='userSpaceOnUse'%3E%3Cstop offset='0%25' stop-color='%23a5b4fc'/%3E%3Cstop offset='55%25' stop-color='%236366f1'/%3E%3Cstop offset='100%25' stop-color='%2338bdf8'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='64' height='64' rx='15' fill='url(%23df-bg)'/%3E%3Crect x='1' y='1' width='62' height='62' rx='14' stroke='rgba(148,163,184,0.26)' stroke-width='1.5'/%3E%3Ccircle cx='32' cy='39.5' r='12.2' fill='rgba(56,189,248,0.12)' stroke='url(%23df-ring)' stroke-width='3.6'/%3E%3Ccircle cx='32' cy='39.5' r='6.9' fill='none' stroke='%2338bdf8' stroke-width='2.2'/%3E%3Cpath d='M 40.5 30.8 C 34.5 24, 21 20.5, 24.5 14.5 C 27.3 9.7, 36.8 11.2, 43.2 15.2' stroke='url(%23df-ring)' stroke-width='3.5' stroke-linecap='round'/%3E%3Cg transform='translate(43.2 15.2) rotate(32)'%3E%3Cpolygon points='5.4,0 -2.6,-4.2 -1.2,0 -2.6,4.2' fill='%234ade80'/%3E%3C/g%3E%3C/svg%3E" />
+  <!-- Tailwind CSS for clean responsive layout & crisp UI -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;600;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            slate: {
+              850: '#151e32',
+            }
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    /* Custom subtle dotted canvas pattern and SVG styling */
+    .canvas-grid {
+      background-color: #f8fafc;
+      background-image: radial-gradient(#cbd5e1 1.35px, transparent 1.35px);
+      background-size: 22px 22px;
+    }
+
+    svg text {
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* Smooth pulse for active simulation states */
+    @keyframes activeRing {
+      0%, 100% { stroke-opacity: 0.95; }
+      50% { stroke-opacity: 0.45; }
+    }
+    .state-active-halo {
+      animation: activeRing 1.4s ease-in-out infinite;
+    }
+
+    /* Custom thin scrollbars */
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #cbd5e1;
+      border-radius: 9999px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #94a3b8;
+    }
+
+    /* Hide visual scrollbars where scrolling should stay seamless */
+    .no-scrollbar {
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    .no-scrollbar::-webkit-scrollbar {
+      display: none;
+    }
+
+    /* Hide outer page scrollbar across browsers while keeping scroll functional */
+    html, body {
+      scrollbar-width: none;
+      -ms-overflow-style: none;
+    }
+    html::-webkit-scrollbar, body::-webkit-scrollbar {
+      display: none;
+    }
+  </style>
+</head>
+<body class="bg-slate-100 text-slate-800 font-sans min-h-screen lg:h-screen flex flex-col overflow-x-hidden overflow-y-auto lg:overflow-hidden no-scrollbar">
+
+  <!-- ==================== TOP HEADER BAR ==================== -->
+  <header class="bg-white border-b border-slate-200 px-3 sm:px-4 py-1.5 flex flex-wrap items-center justify-between gap-2 shrink-0 z-20 shadow-xs">
+    <!-- Left Header Group: keeps items anchored when mode/badge width changes -->
+    <div class="flex items-center gap-2.5 flex-wrap min-h-[32px]">
+      <!-- Fixed Brand Logo & Mode Badge Container -->
+      <div class="flex items-center gap-2 shrink-0 min-h-[32px]">
+        <!-- DeltaFlow Brand Icon & Wordmark -->
+        <div class="flex items-center gap-2 shrink-0 select-none" title="DeltaFlow — Interactive DFA &amp; NFA Simulator">
+          <div class="w-8 h-8 rounded-lg shadow-xs ring-1 ring-slate-900/15 shrink-0 overflow-hidden" aria-hidden="true">
+            <svg viewBox="0 0 64 64" class="w-full h-full block" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <defs>
+                <linearGradient id="deltaflow-logo-bg" x1="0" y1="0" x2="64" y2="64" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#0f172a" />
+                  <stop offset="100%" stop-color="#1e1b4b" />
+                </linearGradient>
+                <linearGradient id="deltaflow-logo-ring" x1="18" y1="12" x2="46" y2="52" gradientUnits="userSpaceOnUse">
+                  <stop offset="0%" stop-color="#a5b4fc" />
+                  <stop offset="55%" stop-color="#6366f1" />
+                  <stop offset="100%" stop-color="#38bdf8" />
+                </linearGradient>
+              </defs>
+              <rect width="64" height="64" rx="15" fill="url(#deltaflow-logo-bg)" />
+              <rect x="1" y="1" width="62" height="62" rx="14" stroke="rgba(148,163,184,0.26)" stroke-width="1.5" />
+              <!-- Delta bowl as accepting double-ring state -->
+              <circle cx="32" cy="39.5" r="12.2" fill="rgba(56,189,248,0.12)" stroke="url(#deltaflow-logo-ring)" stroke-width="3.6" />
+              <circle cx="32" cy="39.5" r="6.9" fill="none" stroke="#38bdf8" stroke-width="2.2" />
+              <!-- Sweeping delta stem forming transition arrowhead -->
+              <path d="M 40.5 30.8 C 34.5 24, 21 20.5, 24.5 14.5 C 27.3 9.7, 36.8 11.2, 43.2 15.2" stroke="url(#deltaflow-logo-ring)" stroke-width="3.5" stroke-linecap="round" />
+              <g transform="translate(43.2 15.2) rotate(32)">
+                <polygon points="5.4,0 -2.6,-4.2 -1.2,0 -2.6,4.2" fill="#4ade80" />
+              </g>
+            </svg>
+          </div>
+          <span class="text-sm font-bold tracking-tight text-slate-900 whitespace-nowrap">Delta<span class="text-indigo-600">Flow</span></span>
+        </div>
+        <span class="text-[11px] font-medium px-1.5 py-0.5 rounded bg-slate-100 text-slate-500 border border-slate-200 whitespace-nowrap">DFA / NFA</span>
+      </div>
+
+      <div class="h-6 w-px bg-slate-200 mx-0.5 hidden sm:block"></div>
+
+      <!-- Prominent Mode Switcher: DFA Mode vs NFA Mode -->
+      <div class="flex items-center bg-slate-100 p-0.5 rounded-xl border border-slate-200" role="group" aria-label="Automaton Mode Switcher">
+        <button id="mode-btn-dfa" type="button" class="px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer bg-indigo-600 text-white shadow-xs">
+          DFA Mode
+        </button>
+        <button id="mode-btn-nfa" type="button" class="px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer text-slate-600 hover:text-slate-900">
+          NFA Mode
+        </button>
+      </div>
+
+      <!-- Live Automaton Status Badge -->
+      <div id="analyzer-badge" class="flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border transition-all bg-indigo-50 text-indigo-700 border-indigo-200" title="Live Automaton Status">
+        <span id="analyzer-dot" class="w-2 h-2 rounded-full bg-indigo-600"></span>
+        <span id="analyzer-label">Complete DFA</span>
+        <span id="analyzer-sub" class="font-normal text-[11px] opacity-80 hidden xl:inline"></span>
+      </div>
+
+      <!-- Complete with Trap State Helper Button (visible when DFA is incomplete) -->
+      <button id="btn-complete-trap" type="button" class="hidden items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-amber-50 hover:bg-amber-100 text-amber-800 border border-amber-300 transition cursor-pointer" title="Automatically add a dead/trap state for all missing transitions">
+        <span>+ Trap State</span>
+      </button>
+
+      <!-- Editable Input Alphabet Button -->
+      <button id="alphabet-display" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200 hover:border-indigo-300 transition cursor-pointer shrink-0" title="Detected Input Alphabet Σ (click to edit)">
+        <span id="alphabet-display-text">Σ = { ∅ }</span>
+        <svg class="w-3 h-3 opacity-60 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M15.232 5.232l3.536 3.536M9 13l6.586-6.586a2 2 0 112.828 2.828L11.828 15.828a2 2 0 01-1.414.586H8v-2.414a2 2 0 01.586-1.414z" />
+        </svg>
+      </button>
+    </div>
+
+    <!-- Right Controls: New Canvas, Presets, JSON Export/Import, Clear -->
+    <div class="flex items-center gap-2 flex-wrap">
+      <button id="btn-new-canvas" type="button" class="inline-flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer" title="Create a new blank canvas from scratch">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/></svg>
+        <span>New</span>
+      </button>
+
+      <div class="flex items-center gap-1.5">
+        <label for="preset-select" class="text-xs font-medium text-slate-500 hidden md:inline">Preset:</label>
+        <select id="preset-select" class="text-xs font-medium bg-slate-50 hover:bg-slate-100 border border-slate-200 rounded-lg px-2.5 py-1.5 text-slate-700 focus:outline-none focus:ring-2 focus:ring-indigo-500 cursor-pointer">
+          <option value="">Custom / Blank Canvas</option>
+          <optgroup label="DFA Mode Presets">
+            <option value="dfa_even_zeros">DFA: Even number of '0's</option>
+            <option value="dfa_div_3">DFA: Binary divisible by 3</option>
+            <option value="dfa_random">DFA: Random DFA</option>
+          </optgroup>
+          <optgroup label="NFA Mode Presets">
+            <option value="nfa_ends_ab">NFA: Ends with 'ab'</option>
+            <option value="nfa_eps_union">NFA: ε-transitions (a*b* or c+)</option>
+            <option value="nfa_random">NFA: Random NFA</option>
+          </optgroup>
+        </select>
+      </div>
+
+      <button id="btn-export" type="button" class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition cursor-pointer" title="Export Automaton as JSON">
+        <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M7 10l5 5m0 0l5-5m-5 5V3"/></svg>
+        <span class="hidden sm:inline">Export</span>
+      </button>
+
+      <button id="btn-import" type="button" class="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 transition cursor-pointer" title="Import Automaton JSON">
+        <svg class="w-3.5 h-3.5 text-slate-500" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2M16 8l-4-4m0 0L8 8m4-4v13"/></svg>
+        <span class="hidden sm:inline">Import</span>
+      </button>
+      <input type="file" id="import-file-input" accept=".json,application/json" class="hidden" />
+
+      <button id="btn-clear" type="button" class="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1.5 rounded-lg border border-rose-200 bg-rose-50/60 hover:bg-rose-100 text-rose-700 transition cursor-pointer" title="Clear Canvas">
+        <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6M9 7V4a1 1 0 011-1h4a1 1 0 011 1v3m-7 0h8"/></svg>
+        <span>Clear</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- ==================== MAIN WORKSPACE ==================== -->
+  <div class="flex-1 flex flex-col lg:flex-row lg:min-h-0 lg:overflow-hidden">
+
+    <!-- LEFT/CENTER: INTERACTIVE SVG CANVAS -->
+    <main class="relative w-full h-[70vh] min-h-[420px] shrink-0 lg:flex-1 lg:w-auto lg:h-full lg:min-h-0 lg:shrink overflow-hidden select-none canvas-grid" id="canvas-wrapper">
+
+      <!-- Floating Mode & History Toolbar -->
+      <div class="absolute top-3 left-1/2 -translate-x-1/2 z-20 max-w-[96vw] bg-white/95 backdrop-blur border border-slate-200 shadow-md rounded-xl p-1 flex items-center gap-1">
+        <button data-mode="select" type="button" class="tool-btn flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer bg-indigo-600 text-white shadow-xs" title="Select, Move & Edit (V)">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M18 11V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M14 10V4a2 2 0 0 0-2-2 2 2 0 0 0-2 2v2" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M10 10.5V6a2 2 0 0 0-2-2 2 2 0 0 0-2 2v8" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M18 8a2 2 0 1 1 4 0v6a8 8 0 0 1-8 8h-2c-2.8 0-4.5-.86-5.99-2.34l-3.6-3.6a2 2 0 0 1 2.83-2.82L7 15" />
+          </svg>
+          <span class="leading-[1.1] text-left">Select/<br>Move</span>
+        </button>
+        <button data-mode="add-state" type="button" class="tool-btn flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-600 hover:bg-slate-100" title="Click canvas to add state (S)">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path stroke-linecap="round" d="M12 9v6m-3-3h6"/></svg>
+          <span>Add State</span>
+        </button>
+        <button data-mode="add-transition" type="button" class="tool-btn flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-600 hover:bg-slate-100" title="Click source state, then target state (T)">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 8l4 4m0 0l-4 4m4-4H3"/></svg>
+          <span>Transition</span>
+        </button>
+        <button data-mode="delete" type="button" class="tool-btn flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-600 hover:bg-rose-50 hover:text-rose-600" title="Click state or transition to delete (D)">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12"/></svg>
+          <span>Delete</span>
+        </button>
+
+        <div class="h-5 w-px bg-slate-200 mx-0.5 shrink-0"></div>
+
+        <!-- Undo / Redo History Controls (Last 5 Steps) -->
+        <button id="btn-undo" type="button" disabled class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer" title="Undo (Ctrl+Z)">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 14L4 9m0 0l5-5M4 9h10.5a5.5 5.5 0 015.5 5.5v0a5.5 5.5 0 01-5.5 5.5H11"/></svg>
+          <span class="hidden sm:inline">Undo</span>
+        </button>
+        <button id="btn-redo" type="button" disabled class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-40 disabled:pointer-events-none transition cursor-pointer" title="Redo (Ctrl+Y)">
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 14l5-5m0 0l-5-5m5 5H9.5A5.5 5.5 0 004 14.5v0A5.5 5.5 0 009.5 20H13"/></svg>
+          <span class="hidden sm:inline">Redo</span>
+        </button>
+      </div>
+
+      <!-- Contextual Quick-Action Bar for Selected State or Transition -->
+      <div id="selection-inspector" class="hidden absolute bottom-3 left-1/2 -translate-x-1/2 z-20 bg-white/95 backdrop-blur border border-slate-200 shadow-lg rounded-xl px-3 py-2 flex items-center gap-2 text-xs">
+        <!-- State Controls -->
+        <div id="inspector-state-controls" class="hidden flex items-center gap-2 flex-wrap justify-center">
+          <span class="font-mono font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-200" id="insp-state-name">q0</span>
+          <span id="insp-trap-badge" class="hidden px-2 py-0.5 rounded-full text-[11px] font-bold text-white shadow-xs" style="background:#ff2a55;" title="Automatically detected trap/dead state">⊘ Trap</span>
+          <button id="btn-toggle-initial" type="button" class="px-2.5 py-1 rounded-lg font-medium border border-slate-200 hover:bg-lime-50 hover:border-lime-400 hover:text-slate-900 transition cursor-pointer">
+            ▶ Initial
+          </button>
+          <button id="btn-toggle-accepting" type="button" class="px-2.5 py-1 rounded-lg font-medium border border-slate-200 hover:bg-sky-50 hover:border-sky-400 hover:text-slate-900 transition cursor-pointer">
+            ◎ Final
+          </button>
+          <button id="btn-rename-state" type="button" class="px-2.5 py-1 rounded-lg font-medium border border-slate-200 hover:bg-slate-100 text-slate-700 transition cursor-pointer">
+            Rename
+          </button>
+          <button id="btn-delete-selected" type="button" class="px-2.5 py-1 rounded-lg font-medium bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 transition cursor-pointer">
+            Delete
+          </button>
+        </div>
+
+        <!-- Transition Controls -->
+        <div id="inspector-trans-controls" class="hidden flex items-center gap-2">
+          <span class="font-mono font-semibold text-slate-700" id="insp-trans-label">q0 → q1</span>
+          <button id="btn-edit-trans" type="button" class="px-2.5 py-1 rounded-lg font-medium bg-indigo-50 text-indigo-700 border border-indigo-200 hover:bg-indigo-100 transition cursor-pointer">
+            Edit Symbols
+          </button>
+          <button id="btn-delete-trans" type="button" class="px-2.5 py-1 rounded-lg font-medium bg-rose-50 text-rose-600 border border-rose-200 hover:bg-rose-100 transition cursor-pointer">
+            Delete
+          </button>
+        </div>
+      </div>
+
+      <!-- Vertical Zoom Bar & Center Diagram Button (Left Side of Canvas) -->
+      <div class="absolute left-3 top-1/2 -translate-y-1/2 z-20 flex flex-col items-center gap-2 select-none">
+        <div id="zoom-bar" class="bg-white/95 backdrop-blur border border-slate-200 shadow-md rounded-xl p-1.5 flex flex-col items-center gap-1 select-none" aria-label="Canvas Zoom Controls">
+          <button id="btn-zoom-in" type="button" class="w-7 h-7 rounded-lg hover:bg-slate-100 active:bg-slate-200 text-slate-700 flex items-center justify-center transition cursor-pointer" title="Zoom In (+)">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 5v14m7-7H5"/></svg>
+          </button>
+
+          <!-- Vertical Interactive Track & Thumb (30% to 150%) -->
+          <div id="zoom-track-hit" class="w-6 h-28 flex items-center justify-center cursor-pointer touch-none my-0.5" title="Drag or click to adjust zoom (30%–150%)">
+            <div id="zoom-track" class="w-1.5 h-full bg-slate-200 rounded-full relative">
+              <div id="zoom-fill" class="w-full bg-indigo-600 rounded-full absolute bottom-0 left-0 pointer-events-none" style="height: 58.3%;"></div>
+              <div id="zoom-thumb" class="w-3.5 h-3.5 rounded-full bg-white border-2 border-indigo-600 shadow-sm absolute left-1/2 -translate-x-1/2 translate-y-1/2 pointer-events-none" style="bottom: 58.3%;"></div>
+            </div>
+          </div>
+
+          <!-- Direct Percentage Input (30%–150%) -->
+          <div class="flex items-center justify-center bg-slate-50 hover:bg-slate-100 focus-within:bg-white border border-slate-200 focus-within:border-indigo-500 focus-within:ring-1 focus-within:ring-indigo-500 rounded-md px-1 py-0.5 transition" title="Type zoom percentage (30%–150%) and press Enter">
+            <input id="zoom-percent-input" type="text" inputmode="numeric" maxlength="4" value="100" aria-label="Zoom percentage" class="w-6 text-right text-[10px] font-mono font-bold text-slate-700 bg-transparent focus:outline-none" />
+            <span class="text-[9px] font-mono font-bold text-slate-400 pointer-events-none">%</span>
+          </div>
+
+          <button id="btn-zoom-out" type="button" class="w-7 h-7 rounded-lg hover:bg-slate-100 active:bg-slate-200 text-slate-700 flex items-center justify-center transition cursor-pointer" title="Zoom Out (-)">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14"/></svg>
+          </button>
+        </div>
+
+        <!-- Center Diagram Button (Directly Below Zoom Bar) -->
+        <button id="btn-recenter" type="button" class="w-full bg-white/95 hover:bg-indigo-50 active:bg-indigo-100 backdrop-blur border border-slate-200 hover:border-indigo-300 shadow-md rounded-xl px-1 py-2 flex flex-col items-center justify-center gap-1 text-slate-700 hover:text-indigo-700 transition cursor-pointer" title="Center Diagram on Canvas" aria-label="Center diagram on canvas">
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="6" />
+            <circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none" />
+            <path stroke-linecap="round" d="M12 2v3m0 14v3M2 12h3m14 0h3" />
+          </svg>
+          <span class="text-[9px] font-semibold leading-none tracking-tight">Center</span>
+        </button>
+      </div>
+
+      <!-- Bottom-Right Additive Neon Color Legend -->
+      <div class="hidden sm:flex flex-col items-end gap-1.5 absolute bottom-3 right-3 z-10 pointer-events-none">
+        <!-- Canvas Interaction Hint Pill -->
+        <p class="text-[11px] leading-snug text-right text-slate-600 bg-white/90 backdrop-blur border border-slate-200 shadow-sm rounded-lg px-2.5 py-1.5 whitespace-nowrap">
+          Drag empty canvas to pan<br />Right-click state for options
+        </p>
+        <div class="flex flex-col gap-1 bg-slate-900/90 backdrop-blur border border-slate-700/80 shadow-md rounded-xl px-2.5 py-2 text-[10px] text-slate-200">
+          <div class="font-semibold text-slate-400 uppercase tracking-wider text-[9px] mb-0.5">State Roles (Additive)</div>
+          <div class="flex items-center gap-2.5">
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#39ff14;box-shadow:0 0 6px #39ff14;"></span>Initial</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#ff2a55;box-shadow:0 0 6px #ff2a55;"></span>Trap</span>
+            <span class="inline-flex items-center gap-1"><span class="w-2.5 h-2.5 rounded-full inline-block" style="background:#00c8ff;box-shadow:0 0 6px #00c8ff;"></span>Final</span>
+          </div>
+          <div class="flex items-center gap-2 text-slate-300 border-t border-slate-700/70 pt-1">
+            <span class="inline-flex items-center gap-1" title="Initial + Final (Green + Blue)"><span class="w-2 h-2 rounded-full inline-block" style="background:#faff00;box-shadow:0 0 5px #faff00;"></span>Init+Final</span>
+            <span class="inline-flex items-center gap-1" title="Initial + Trap (Green + Red)"><span class="w-2 h-2 rounded-full inline-block" style="background:#ff7b00;box-shadow:0 0 5px #ff7b00;"></span>Init+Trap</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Custom Context Menu (Right-click on state) -->
+      <div id="context-menu" class="hidden fixed z-50 bg-white border border-slate-200 shadow-xl rounded-xl py-1.5 w-48 text-xs font-medium text-slate-700">
+        <button id="ctx-initial" type="button" class="w-full text-left px-3 py-1.5 hover:bg-lime-50 hover:text-slate-900 flex items-center justify-between cursor-pointer">
+          <span>Toggle Initial State</span>
+          <span class="font-mono text-slate-400">▶</span>
+        </button>
+        <button id="ctx-accepting" type="button" class="w-full text-left px-3 py-1.5 hover:bg-sky-50 hover:text-slate-900 flex items-center justify-between cursor-pointer">
+          <span>Toggle Final State</span>
+          <span class="font-mono text-slate-400">◎</span>
+        </button>
+        <button id="ctx-rename" type="button" class="w-full text-left px-3 py-1.5 hover:bg-slate-100 flex items-center justify-between cursor-pointer">
+          <span>Rename State</span>
+          <span class="font-mono text-slate-400">✎</span>
+        </button>
+        <div class="my-1 border-t border-slate-100"></div>
+        <button id="ctx-delete" type="button" class="w-full text-left px-3 py-1.5 hover:bg-rose-50 text-rose-600 flex items-center justify-between cursor-pointer">
+          <span>Delete State</span>
+          <span class="font-mono">⌫</span>
+        </button>
+      </div>
+
+      <!-- Empty Canvas Guide Overlay (non-blocking so user can click anywhere to place q0) -->
+      <div id="empty-canvas-hint" class="hidden absolute inset-0 z-0 pointer-events-none flex items-center justify-center p-6">
+        <div class="bg-white/85 backdrop-blur-xs border border-dashed border-slate-300 rounded-2xl px-6 py-5 text-center max-w-xs shadow-xs">
+          <div id="empty-canvas-badge" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-indigo-50 text-indigo-700 border border-indigo-200 mb-2">
+            Blank DFA Canvas
+          </div>
+          <p class="text-xs font-semibold text-slate-700">Click anywhere to place your first state (<span class="font-mono text-indigo-600">q0</span>)</p>
+          <p class="text-[11px] text-slate-500 mt-1">Then switch to <strong>Transition (T)</strong> to connect states, or right-click a state to mark it accepting.</p>
+        </div>
+      </div>
+
+      <!-- MAIN SVG DIAGRAM -->
+      <svg id="automata-svg" class="w-full h-full block cursor-grab active:cursor-grabbing">
+        <defs>
+          <!-- Standard Arrowhead -->
+          <marker id="arrow-default" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#475569" />
+          </marker>
+          <!-- Selected Arrowhead -->
+          <marker id="arrow-selected" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#4f46e5" />
+          </marker>
+          <!-- Traversed/Active Simulation Arrowhead -->
+          <marker id="arrow-active" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto-start-reverse">
+            <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#10b981" />
+          </marker>
+          <!-- Initial State Start Arrowhead -->
+          <marker id="arrow-start" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="7.5" markerHeight="7.5" orient="auto">
+            <path d="M 1 1.5 L 9 5 L 1 8.5 z" fill="#16a34a" />
+          </marker>
+          <!-- Pure Soft Blur for Colored Neon Halo -->
+          <filter id="neon-halo-blur" x="-60%" y="-60%" width="220%" height="220%">
+            <feGaussianBlur stdDeviation="4" />
+          </filter>
+        </defs>
+
+        <!-- Viewport Transform Group (Panning) -->
+        <g id="viewport-group" transform="translate(0,0)">
+          <!-- Layer 1: Transitions -->
+          <g id="transitions-layer"></g>
+          <!-- Layer 2: Temporary Transition Line while connecting -->
+          <line id="temp-transition-line" class="hidden pointer-events-none" stroke="#6366f1" stroke-width="2" stroke-dasharray="5,5" marker-end="url(#arrow-selected)" />
+          <!-- Layer 3: States -->
+          <g id="states-layer"></g>
+        </g>
+      </svg>
+    </main>
+
+    <!-- RIGHT SIDEBAR: SIMULATION & BATCH TESTING PANEL -->
+    <aside class="w-full h-[58vh] min-h-[400px] shrink-0 lg:w-[440px] xl:w-[490px] lg:h-full lg:min-h-0 bg-white border-t lg:border-t-0 lg:border-l border-slate-200 flex flex-col z-10">
+
+      <!-- Sidebar Tabs -->
+      <div class="flex border-b border-slate-200 px-3 pt-1.5 gap-1 bg-slate-50/70 shrink-0">
+        <button id="tab-single" type="button" class="sim-tab px-3.5 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 border-indigo-600 text-indigo-700 bg-white transition cursor-pointer">
+          Single Run
+        </button>
+        <button id="tab-batch" type="button" class="sim-tab px-3.5 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition cursor-pointer">
+          Multiple Run (Batch)
+        </button>
+      </div>
+
+      <!-- ==================== TAB 1: SINGLE RUN ==================== -->
+      <div id="panel-single" class="flex-1 min-h-0 flex flex-col overflow-hidden p-2 gap-1.5">
+
+        <!-- Compact Input String Box (Inline Quick Alphabet Buttons) -->
+        <div class="shrink-0">
+          <div class="flex items-center justify-between gap-2 mb-1 flex-wrap">
+            <div class="flex items-center gap-1.5">
+              <label for="sim-input" class="text-xs font-bold text-slate-800">Input String</label>
+              <span class="text-[10px] text-slate-400">(empty = ε)</span>
+            </div>
+            <!-- Quick Alphabet Symbol Buttons -->
+            <div class="flex items-center gap-1 flex-wrap" id="quick-symbols-bar">
+              <span class="text-[10px] text-slate-400">Add:</span>
+              <!-- Populated dynamically from automaton alphabet -->
+            </div>
+          </div>
+          <div class="flex gap-1.5">
+            <input id="sim-input" type="text" value="1001" placeholder="e.g. 1001 (empty = ε)" class="flex-1 min-w-0 font-mono text-sm px-2.5 py-1.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500 focus:border-indigo-500 bg-slate-50/50" />
+            <button id="btn-clear-input" type="button" class="px-2.5 py-1 text-xs font-semibold rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-100 hover:text-slate-800 cursor-pointer shrink-0" title="Clear Input (Empty String ε)">
+              ε
+            </button>
+          </div>
+        </div>
+
+        <!-- Step Back / Step Forward / Run All / Reset Controls -->
+        <div class="shrink-0 grid grid-cols-4 gap-1.5">
+          <button id="btn-sim-back" type="button" class="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 disabled:opacity-40 disabled:pointer-events-none text-slate-700 border border-slate-200 transition cursor-pointer" title="Step Back">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M15 19l-7-7 7-7"/></svg>
+            <span>Back</span>
+          </button>
+          <button id="btn-sim-step" type="button" class="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer" title="Step Forward">
+            <span>Step</span>
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 5l7 7-7 7"/></svg>
+          </button>
+          <button id="btn-sim-run" type="button" class="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-semibold bg-emerald-600 hover:bg-emerald-700 text-white shadow-xs transition cursor-pointer" title="Run Entire Input">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M13 5l7 7-7 7M5 5l7 7-7 7"/></svg>
+            <span>Run</span>
+          </button>
+          <button id="btn-sim-reset" type="button" class="flex items-center justify-center gap-1 py-1.5 px-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-700 border border-slate-200 transition cursor-pointer" title="Reset Simulation">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/></svg>
+            <span>Reset</span>
+          </button>
+        </div>
+
+        <!-- Compact Single-Line Input Tape Strip -->
+        <div class="shrink-0 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 flex items-center gap-2">
+          <span class="text-[11px] font-semibold text-slate-500 shrink-0">Tape</span>
+          <div id="tape-cells" class="flex-1 min-w-0 flex items-center gap-1 overflow-x-auto no-scrollbar font-mono text-xs py-0.5">
+            <!-- Tape character cells rendered dynamically -->
+          </div>
+          <span id="tape-status-text" class="text-[10px] font-mono font-semibold text-slate-600 bg-white border border-slate-200 px-1.5 py-0.5 rounded shrink-0">Ready</span>
+        </div>
+
+        <!-- Compact Simulation Verdict Banner -->
+        <div id="sim-verdict-banner" class="hidden shrink-0 rounded-lg px-3 py-1.5 border flex items-center gap-2">
+          <span id="sim-verdict-icon" class="text-sm font-bold shrink-0"></span>
+          <div class="flex items-baseline gap-1.5 min-w-0 leading-tight">
+            <span id="sim-verdict-title" class="text-xs font-bold uppercase tracking-wider shrink-0"></span>
+            <span id="sim-verdict-desc" class="text-[11px] opacity-90 truncate"></span>
+          </div>
+        </div>
+
+        <!-- High-Contrast Execution Trace Table (No Visible Scrollbar) -->
+        <div class="flex-1 flex flex-col min-h-0 border-2 border-slate-300 rounded-xl overflow-hidden shadow-xs bg-white">
+          <div class="bg-slate-800 px-3 py-1.5 border-b border-slate-700 flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-2 h-2 rounded-full bg-emerald-400 shrink-0"></span>
+              <span id="trace-header-title" class="text-xs font-bold text-white tracking-wide truncate">Execution Trace</span>
+            </div>
+            <span id="trace-active-count" class="font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 border border-slate-600 whitespace-nowrap shrink-0">Current: —</span>
+          </div>
+          <div class="flex-1 min-h-0 overflow-y-auto overflow-x-hidden no-scrollbar bg-white">
+            <table class="w-full text-left border-collapse text-[13px]">
+              <thead class="bg-slate-100 sticky top-0 z-10 text-[11px] text-slate-700 uppercase tracking-wider border-b-2 border-slate-300">
+                <tr>
+                  <th class="py-1.5 px-3 font-bold w-12">Step</th>
+                  <th class="py-1.5 px-2 font-bold w-14 text-center">Read</th>
+                  <th class="py-1.5 px-2.5 font-bold">Remaining</th>
+                  <th id="trace-col-state" class="py-1.5 px-3 font-bold text-right">Current State</th>
+                </tr>
+              </thead>
+              <tbody id="trace-tbody" class="divide-y divide-slate-200 font-mono text-[13px]">
+                <tr>
+                  <td colspan="4" class="py-10 text-center text-slate-600 font-sans text-sm">
+                    Click <strong class="text-indigo-700">Step</strong> or <strong class="text-emerald-700">Run</strong> to trace execution
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- ==================== TAB 2: MULTIPLE RUN (BATCH) ==================== -->
+      <div id="panel-batch" class="hidden flex-1 flex flex-col overflow-hidden p-4 gap-3">
+        <div class="flex items-center justify-between">
+          <div>
+            <h2 class="text-xs font-bold text-slate-800">Batch Input Tester</h2>
+            <p class="text-[11px] text-slate-500">Test multiple strings simultaneously (blank = ε)</p>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-batch-add" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold border border-slate-200 hover:bg-slate-100 text-slate-700 transition cursor-pointer">
+              + Row
+            </button>
+            <button id="btn-batch-run" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer">
+              Run All Tests
+            </button>
+          </div>
+        </div>
+
+        <div class="flex-1 overflow-y-auto border border-slate-200 rounded-xl">
+          <table class="w-full text-left border-collapse text-xs">
+            <thead class="bg-slate-50 sticky top-0 text-[11px] text-slate-500 border-b border-slate-200 z-10">
+              <tr>
+                <th class="py-2 px-3 font-semibold">Input String</th>
+                <th class="py-2 px-2.5 font-semibold w-28 text-center">Result</th>
+                <th class="py-2 px-2 font-semibold w-10 text-center"></th>
+              </tr>
+            </thead>
+            <tbody id="batch-tbody" class="divide-y divide-slate-100">
+              <!-- Batch test rows rendered dynamically -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </aside>
+  </div>
+
+  <!-- ==================== TRANSITION / RENAME MODAL ==================== -->
+  <div id="modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-sm overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+        <h3 id="modal-title" class="text-sm font-bold text-slate-900">Edit Transition</h3>
+        <button id="modal-close-x" type="button" class="text-slate-400 hover:text-slate-700 text-base leading-none cursor-pointer">✕</button>
+      </div>
+      <div class="p-4 space-y-3">
+        <p id="modal-subtitle" class="text-xs text-slate-600 leading-relaxed"></p>
+        <div class="flex gap-1.5">
+          <input id="modal-input" type="text" class="flex-1 font-mono text-sm px-3 py-2 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+          <button id="modal-eps-btn" type="button" class="px-3 py-2 rounded-lg font-mono text-sm font-bold bg-purple-50 text-purple-700 border border-purple-200 hover:bg-purple-100 transition cursor-pointer" title="Insert Epsilon (ε)">
+            ε
+          </button>
+        </div>
+        <p id="modal-error" class="hidden text-xs font-medium text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5"></p>
+      </div>
+      <div class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex justify-end gap-2">
+        <button id="modal-cancel" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 transition cursor-pointer">
+          Cancel
+        </button>
+        <button id="modal-confirm" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer">
+          Save
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== DFA CONFLICT WARNING MODAL ==================== -->
+  <div id="conflict-modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-lg overflow-hidden">
+      <div class="px-4 py-3 bg-rose-50 border-b border-rose-100 flex items-center gap-2.5">
+        <div class="w-7 h-7 rounded-lg bg-rose-100 text-rose-700 flex items-center justify-center font-bold text-sm shrink-0">!</div>
+        <div>
+          <h3 class="text-sm font-bold text-rose-900">Cannot Switch to DFA Mode</h3>
+          <p class="text-[11px] text-rose-700">Current diagram contains nondeterministic elements</p>
+        </div>
+      </div>
+      <div class="p-4 space-y-3">
+        <p class="text-xs text-slate-600 leading-relaxed">
+          Deterministic Finite Automata (DFAs) forbid <code class="font-mono bg-slate-100 px-1 rounded">ε</code>-transitions and multiple outgoing transitions on the same symbol from a single state.
+        </p>
+        <div class="bg-slate-50 border border-slate-200 rounded-xl p-2.5 max-h-40 overflow-y-auto">
+          <div class="text-[11px] font-semibold text-slate-500 uppercase tracking-wider mb-1.5">Detected Violations:</div>
+          <ul id="conflict-list" class="space-y-1 text-xs font-mono text-rose-700 list-disc list-inside">
+            <!-- Populated dynamically -->
+          </ul>
+        </div>
+      </div>
+      <div class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex flex-nowrap items-center justify-end gap-2">
+        <button id="conflict-cancel-btn" type="button" class="whitespace-nowrap px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-700 bg-white border border-slate-200 hover:bg-slate-100 transition cursor-pointer">
+          Cancel<span class="hidden sm:inline"> (Stay in NFA Mode)</span>
+        </button>
+        <button id="conflict-clear-btn" type="button" class="whitespace-nowrap px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer">
+          Clear <span class="hidden sm:inline">Canvas </span>&amp; Switch to DFA<span class="hidden sm:inline"> Mode</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== NEW CANVAS FROM SCRATCH MODAL ==================== -->
+  <div id="new-canvas-modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">Create New Canvas</h3>
+          <p class="text-[11px] text-slate-500">Start from a blank workspace and choose your automaton type</p>
+        </div>
+        <button id="new-canvas-close-x" type="button" class="text-slate-400 hover:text-slate-700 text-base leading-none cursor-pointer">✕</button>
+      </div>
+      <div class="p-4 grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <!-- New DFA Option -->
+        <button id="btn-create-new-dfa" type="button" class="group text-left p-3.5 rounded-xl border-2 border-slate-200 hover:border-indigo-500 hover:bg-indigo-50/40 transition cursor-pointer flex flex-col gap-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-indigo-100 text-indigo-700">DFA</span>
+            <span class="text-indigo-500 opacity-0 group-hover:opacity-100 transition text-xs font-bold">Create →</span>
+          </div>
+          <div class="text-xs font-bold text-slate-900 mt-0.5">Deterministic (DFA)</div>
+          <p class="text-[11px] text-slate-500 leading-relaxed">
+            Strict single transition per symbol. No <code class="font-mono bg-slate-100 px-1 rounded">ε</code>-moves allowed.
+          </p>
+        </button>
+
+        <!-- New NFA Option -->
+        <button id="btn-create-new-nfa" type="button" class="group text-left p-3.5 rounded-xl border-2 border-slate-200 hover:border-purple-500 hover:bg-purple-50/40 transition cursor-pointer flex flex-col gap-1.5">
+          <div class="flex items-center justify-between">
+            <span class="font-mono font-bold text-xs px-2 py-0.5 rounded-md bg-purple-100 text-purple-700">NFA</span>
+            <span class="text-purple-600 opacity-0 group-hover:opacity-100 transition text-xs font-bold">Create →</span>
+          </div>
+          <div class="text-xs font-bold text-slate-900 mt-0.5">Nondeterministic (NFA)</div>
+          <p class="text-[11px] text-slate-500 leading-relaxed">
+            Supports <code class="font-mono bg-slate-100 px-1 rounded">ε</code>-transitions and multiple outgoing paths.
+          </p>
+        </button>
+      </div>
+      <div class="px-4 py-2.5 bg-slate-50 border-t border-slate-100 flex items-center justify-between">
+        <span class="text-[11px] text-slate-400">Clears current diagram &amp; simulation</span>
+        <button id="new-canvas-cancel-btn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 transition cursor-pointer">
+          Cancel
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== EDIT ALPHABET (Σ) MODAL ==================== -->
+  <div id="alphabet-modal-backdrop" class="hidden fixed inset-0 z-50 bg-slate-900/50 backdrop-blur-[1px] flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl border border-slate-200 w-full max-w-md overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-100 flex items-center justify-between">
+        <div>
+          <h3 class="text-sm font-bold text-slate-900">Edit Alphabet (Σ)</h3>
+          <p class="text-[11px] text-slate-500">Define single-character input symbols (excluding ε)</p>
+        </div>
+        <button id="alphabet-modal-close-x" type="button" class="text-slate-400 hover:text-slate-700 text-base leading-none cursor-pointer" aria-label="Close alphabet editor">✕</button>
+      </div>
+
+      <div class="p-4 space-y-3.5">
+        <!-- Active Symbol Chips (locked if used on existing transitions) -->
+        <div>
+          <div class="flex items-center justify-between mb-1.5">
+            <span class="text-[11px] font-semibold text-slate-600">Current Symbols</span>
+            <span class="text-[10px] text-slate-400">🔒 = used by transition(s)</span>
+          </div>
+          <div id="alphabet-chips" class="min-h-[42px] flex flex-wrap items-center gap-1.5 p-2 rounded-xl bg-slate-50 border border-slate-200">
+            <!-- Populated dynamically -->
+          </div>
+        </div>
+
+        <!-- Add Symbol(s) Input -->
+        <div>
+          <label for="alphabet-input" class="block text-[11px] font-semibold text-slate-600 mb-1">Add Symbol(s)</label>
+          <div class="flex gap-1.5">
+            <input id="alphabet-input" type="text" placeholder="e.g. 2 or a, b, c" class="flex-1 min-w-0 font-mono text-sm px-3 py-1.5 rounded-lg border border-slate-300 focus:outline-none focus:ring-2 focus:ring-indigo-500" />
+            <button id="alphabet-add-btn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-700 border border-slate-200 hover:border-indigo-200 transition cursor-pointer shrink-0">
+              + Add
+            </button>
+          </div>
+        </div>
+
+        <!-- Quick Alphabet Set Additions -->
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <span class="text-[11px] text-slate-400">Add set:</span>
+          <button type="button" data-symbols="0,1" class="alphabet-preset-btn px-2 py-0.5 rounded-md font-mono text-[11px] font-semibold bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 hover:border-indigo-200 transition cursor-pointer">{0, 1}</button>
+          <button type="button" data-symbols="a,b" class="alphabet-preset-btn px-2 py-0.5 rounded-md font-mono text-[11px] font-semibold bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 hover:border-indigo-200 transition cursor-pointer">{a, b}</button>
+          <button type="button" data-symbols="x,y,z" class="alphabet-preset-btn px-2 py-0.5 rounded-md font-mono text-[11px] font-semibold bg-slate-100 hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border border-slate-200 hover:border-indigo-200 transition cursor-pointer">{x, y, z}</button>
+        </div>
+
+        <!-- Inline Error / Usage Info Message -->
+        <p id="alphabet-modal-error" class="hidden text-xs font-medium text-rose-600 bg-rose-50 border border-rose-200 rounded-lg px-2.5 py-1.5"></p>
+      </div>
+
+      <div class="px-4 py-3 bg-slate-50 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+        <button id="alphabet-auto-btn" type="button" class="px-2.5 py-1.5 rounded-lg text-xs font-semibold text-slate-600 hover:text-indigo-700 hover:bg-indigo-50 border border-slate-200 hover:border-indigo-200 bg-white transition cursor-pointer" title="Reset Σ to symbols detected from transitions only">
+          Auto-detect
+        </button>
+        <div class="flex items-center gap-2">
+          <button id="alphabet-cancel-btn" type="button" class="px-3 py-1.5 rounded-lg text-xs font-semibold text-slate-600 bg-white border border-slate-200 hover:bg-slate-100 transition cursor-pointer">
+            Cancel
+          </button>
+          <button id="alphabet-save-btn" type="button" class="px-3.5 py-1.5 rounded-lg text-xs font-semibold bg-indigo-600 hover:bg-indigo-700 text-white shadow-xs transition cursor-pointer">
+            Save Alphabet
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast Notification -->
+  <div id="toast" class="fixed bottom-4 right-4 z-50 pointer-events-none opacity-0 translate-y-2 transition-all duration-200 bg-slate-900 text-white text-xs font-medium px-3.5 py-2.5 rounded-xl shadow-lg">
+    Notification
+  </div>
+
+  <!-- ==================== APPLICATION JAVASCRIPT ==================== -->
+  <script>
+    (() => {
+      'use strict';
+
+      // =========================================================================
+      // 1. CONSTANTS & MODE-TAGGED BUILT-IN PRESETS
+      // =========================================================================
+      const EPSILON = 'ε';
+      const STATE_RADIUS = 26;
+      const MAX_UNDO_STEPS = 5;
+      const MIN_ZOOM = 0.3;
+      const MAX_ZOOM = 1.5;
+      const ZOOM_STEP = 0.1;
+
+      const PRESETS = {
+        dfa_even_zeros: {
+          name: "DFA: Even number of '0's",
+          mode: 'dfa',
+          sampleInput: '100100',
+          batchTests: ['', '0', '00', '1010', '10010', '111'],
+          states: [
+            { id: 's0', label: 'q0', x: 210, y: 200, isInitial: true, isAccepting: true },
+            { id: 's1', label: 'q1', x: 420, y: 200, isInitial: false, isAccepting: false }
+          ],
+          transitions: [
+            { id: 't0', from: 's0', to: 's1', symbols: ['0'] },
+            { id: 't1', from: 's1', to: 's0', symbols: ['0'] },
+            { id: 't2', from: 's0', to: 's0', symbols: ['1'] },
+            { id: 't3', from: 's1', to: 's1', symbols: ['1'] }
+          ]
+        },
+        dfa_div_3: {
+          name: 'DFA: Binary divisible by 3',
+          mode: 'dfa',
+          sampleInput: '110',
+          batchTests: ['0', '11', '110', '1001', '10', '101', '111'],
+          states: [
+            { id: 's0', label: 'q0', x: 180, y: 210, isInitial: true, isAccepting: true },
+            { id: 's1', label: 'q1', x: 370, y: 125, isInitial: false, isAccepting: false },
+            { id: 's2', label: 'q2', x: 370, y: 295, isInitial: false, isAccepting: false }
+          ],
+          transitions: [
+            { id: 't0', from: 's0', to: 's0', symbols: ['0'] },
+            { id: 't1', from: 's0', to: 's1', symbols: ['1'] },
+            { id: 't2', from: 's1', to: 's2', symbols: ['0'] },
+            { id: 't3', from: 's1', to: 's0', symbols: ['1'] },
+            { id: 't4', from: 's2', to: 's1', symbols: ['0'] },
+            { id: 't5', from: 's2', to: 's2', symbols: ['1'] }
+          ]
+        },
+        nfa_ends_ab: {
+          name: "NFA: Ends with 'ab'",
+          mode: 'nfa',
+          sampleInput: 'aaab',
+          batchTests: ['ab', 'aab', 'bab', 'aba', 'b', ''],
+          states: [
+            { id: 's0', label: 'q0', x: 170, y: 205, isInitial: true, isAccepting: false },
+            { id: 's1', label: 'q1', x: 355, y: 205, isInitial: false, isAccepting: false },
+            { id: 's2', label: 'q2', x: 540, y: 205, isInitial: false, isAccepting: true }
+          ],
+          transitions: [
+            { id: 't0', from: 's0', to: 's0', symbols: ['a', 'b'] },
+            { id: 't1', from: 's0', to: 's1', symbols: ['a'] },
+            { id: 't2', from: 's1', to: 's2', symbols: ['b'] }
+          ]
+        },
+        nfa_eps_union: {
+          name: 'NFA: ε-transitions (a*b* or c+)',
+          mode: 'nfa',
+          sampleInput: 'aabbb',
+          batchTests: ['', 'aaa', 'bbb', 'aabbb', 'c', 'ccc', 'ac', 'ba'],
+          states: [
+            { id: 's0', label: 'q0', x: 145, y: 210, isInitial: true, isAccepting: false },
+            { id: 's1', label: 'q1', x: 315, y: 125, isInitial: false, isAccepting: false },
+            { id: 's2', label: 'q2', x: 500, y: 125, isInitial: false, isAccepting: true },
+            { id: 's3', label: 'q3', x: 315, y: 295, isInitial: false, isAccepting: false },
+            { id: 's4', label: 'q4', x: 500, y: 295, isInitial: false, isAccepting: true }
+          ],
+          transitions: [
+            { id: 't0', from: 's0', to: 's1', symbols: [EPSILON] },
+            { id: 't1', from: 's1', to: 's1', symbols: ['a'] },
+            { id: 't2', from: 's1', to: 's2', symbols: [EPSILON] },
+            { id: 't3', from: 's2', to: 's2', symbols: ['b'] },
+            { id: 't4', from: 's0', to: 's3', symbols: [EPSILON] },
+            { id: 't5', from: 's3', to: 's4', symbols: ['c'] },
+            { id: 't6', from: 's4', to: 's4', symbols: ['c'] }
+          ]
+        }
+      };
+
+      // =========================================================================
+      // 2. APPLICATION STATE
+      // =========================================================================
+      const app = {
+        automatonMode: 'dfa', // 'dfa' | 'nfa'
+        customAlphabet: null, // null = auto-detect from transitions; string[] = explicit Σ
+        states: [],
+        transitions: [],
+        nextStateNum: 0,
+        nextTransNum: 0,
+
+        // Tool & Selection state
+        toolMode: 'select', // 'select' | 'add-state' | 'add-transition' | 'delete'
+        selectedStateId: null,
+        selectedTransitionId: null,
+        pendingTransitionFromId: null,
+        contextMenuStateId: null,
+
+        // Undo / Redo History (last 5 steps)
+        undoStack: [],
+        redoStack: [],
+        dragStartSnapshot: null,
+        dragMoved: false,
+
+        // Canvas Pan, Zoom & Drag state
+        pan: { x: 0, y: 0 },
+        zoom: 1,
+        isPanning: false,
+        panStart: { x: 0, y: 0 },
+        draggingStateId: null,
+        dragOffset: { x: 0, y: 0 },
+
+        // Simulation state
+        sim: {
+          active: false,
+          input: '100100',
+          index: 0,
+          activeStateIds: new Set(),
+          traversedTransitionIds: new Set(),
+          history: [],
+          snapshots: [],
+          status: 'idle', // 'idle' | 'running' | 'accepted' | 'rejected' | 'error'
+          message: ''
+        },
+
+        // Batch runner rows
+        batchRows: [
+          { input: '', result: null },
+          { input: '0', result: null },
+          { input: '00', result: null },
+          { input: '1010', result: null },
+          { input: '10010', result: null }
+        ]
+      };
+
+      // =========================================================================
+      // 3. DOM REFERENCES
+      // =========================================================================
+      const canvasWrapper = document.getElementById('canvas-wrapper');
+      const svg = document.getElementById('automata-svg');
+      const viewportGroup = document.getElementById('viewport-group');
+      const transitionsLayer = document.getElementById('transitions-layer');
+      const statesLayer = document.getElementById('states-layer');
+      const tempTransitionLine = document.getElementById('temp-transition-line');
+
+      const zoomTrackHit = document.getElementById('zoom-track-hit');
+      const zoomTrack = document.getElementById('zoom-track');
+      const zoomFill = document.getElementById('zoom-fill');
+      const zoomThumb = document.getElementById('zoom-thumb');
+      const zoomPercentInput = document.getElementById('zoom-percent-input');
+      const btnZoomIn = document.getElementById('btn-zoom-in');
+      const btnZoomOut = document.getElementById('btn-zoom-out');
+
+      const modeBtnDfa = document.getElementById('mode-btn-dfa');
+      const modeBtnNfa = document.getElementById('mode-btn-nfa');
+      const analyzerBadge = document.getElementById('analyzer-badge');
+      const analyzerDot = document.getElementById('analyzer-dot');
+      const analyzerLabel = document.getElementById('analyzer-label');
+      const analyzerSub = document.getElementById('analyzer-sub');
+      const btnCompleteTrap = document.getElementById('btn-complete-trap');
+      const alphabetDisplay = document.getElementById('alphabet-display');
+      const alphabetDisplayText = document.getElementById('alphabet-display-text');
+      const presetSelect = document.getElementById('preset-select');
+
+      const btnUndo = document.getElementById('btn-undo');
+      const btnRedo = document.getElementById('btn-redo');
+
+      const emptyCanvasHint = document.getElementById('empty-canvas-hint');
+      const emptyCanvasBadge = document.getElementById('empty-canvas-badge');
+
+      const selectionInspector = document.getElementById('selection-inspector');
+      const inspectorStateControls = document.getElementById('inspector-state-controls');
+      const inspectorTransControls = document.getElementById('inspector-trans-controls');
+      const inspStateName = document.getElementById('insp-state-name');
+      const inspTrapBadge = document.getElementById('insp-trap-badge');
+      const inspTransLabel = document.getElementById('insp-trans-label');
+
+      const contextMenu = document.getElementById('context-menu');
+
+      const simInput = document.getElementById('sim-input');
+      const quickSymbolsBar = document.getElementById('quick-symbols-bar');
+      const tapeCells = document.getElementById('tape-cells');
+      const tapeStatusText = document.getElementById('tape-status-text');
+      const simVerdictBanner = document.getElementById('sim-verdict-banner');
+      const simVerdictIcon = document.getElementById('sim-verdict-icon');
+      const simVerdictTitle = document.getElementById('sim-verdict-title');
+      const simVerdictDesc = document.getElementById('sim-verdict-desc');
+      const traceHeaderTitle = document.getElementById('trace-header-title');
+      const traceActiveCount = document.getElementById('trace-active-count');
+      const traceColState = document.getElementById('trace-col-state');
+      const traceTbody = document.getElementById('trace-tbody');
+      const btnSimBack = document.getElementById('btn-sim-back');
+
+      const batchTbody = document.getElementById('batch-tbody');
+
+      // Modals
+      const modalBackdrop = document.getElementById('modal-backdrop');
+      const modalTitle = document.getElementById('modal-title');
+      const modalSubtitle = document.getElementById('modal-subtitle');
+      const modalInput = document.getElementById('modal-input');
+      const modalEpsBtn = document.getElementById('modal-eps-btn');
+      const modalError = document.getElementById('modal-error');
+      const modalConfirm = document.getElementById('modal-confirm');
+
+      const conflictModalBackdrop = document.getElementById('conflict-modal-backdrop');
+      const conflictList = document.getElementById('conflict-list');
+
+      const newCanvasModalBackdrop = document.getElementById('new-canvas-modal-backdrop');
+
+      const alphabetModalBackdrop = document.getElementById('alphabet-modal-backdrop');
+      const alphabetChips = document.getElementById('alphabet-chips');
+      const alphabetInput = document.getElementById('alphabet-input');
+      const alphabetAddBtn = document.getElementById('alphabet-add-btn');
+      const alphabetModalError = document.getElementById('alphabet-modal-error');
+      const alphabetAutoBtn = document.getElementById('alphabet-auto-btn');
+      const alphabetSaveBtn = document.getElementById('alphabet-save-btn');
+
+      // =========================================================================
+      // 4. UTILITY & HELPER FUNCTIONS
+      // =========================================================================
+      let toastTimer = null;
+      function showToast(msg) {
+        const toast = document.getElementById('toast');
+        toast.textContent = msg;
+        toast.classList.remove('opacity-0', 'translate-y-2');
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+          toast.classList.add('opacity-0', 'translate-y-2');
+        }, 2500);
+      }
+
+      function createSvgEl(tag, attrs = {}) {
+        const el = document.createElementNS('http://www.w3.org/2000/svg', tag);
+        for (const [k, v] of Object.entries(attrs)) {
+          el.setAttribute(k, v);
+        }
+        return el;
+      }
+
+      function getStateById(id) {
+        return app.states.find(s => s.id === id) || null;
+      }
+
+      function getTransitionById(id) {
+        return app.transitions.find(t => t.id === id) || null;
+      }
+
+      function getInitialState() {
+        return app.states.find(s => s.isInitial) || null;
+      }
+
+      function getSvgPoint(clientX, clientY) {
+        const rect = svg.getBoundingClientRect();
+        return {
+          x: (clientX - rect.left - app.pan.x) / app.zoom,
+          y: (clientY - rect.top - app.pan.y) / app.zoom
+        };
+      }
+
+      function applyViewportTransform() {
+        viewportGroup.setAttribute('transform', `translate(${app.pan.x},${app.pan.y}) scale(${app.zoom})`);
+        const gridSize = 22 * app.zoom;
+        canvasWrapper.style.backgroundSize = `${gridSize}px ${gridSize}px`;
+        canvasWrapper.style.backgroundPosition = `${app.pan.x}px ${app.pan.y}px`;
+      }
+
+      function updateZoomUI() {
+        const ratio = Math.max(0, Math.min(1, (app.zoom - MIN_ZOOM) / (MAX_ZOOM - MIN_ZOOM)));
+        const pct = `${(ratio * 100).toFixed(1)}%`;
+        zoomFill.style.height = pct;
+        zoomThumb.style.bottom = pct;
+        if (document.activeElement !== zoomPercentInput) {
+          zoomPercentInput.value = `${Math.round(app.zoom * 100)}`;
+        }
+      }
+
+      let isDraggingZoomBar = false;
+
+      /**
+       * Zooms the canvas while keeping the given screen anchor point fixed.
+       */
+      function setZoom(newZoom, anchorClientX = null, anchorClientY = null) {
+        const clamped = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(newZoom * 1000) / 1000));
+        const rect = svg.getBoundingClientRect();
+        const screenX = anchorClientX !== null ? anchorClientX - rect.left : rect.width / 2;
+        const screenY = anchorClientY !== null ? anchorClientY - rect.top : rect.height / 2;
+
+        const worldX = (screenX - app.pan.x) / app.zoom;
+        const worldY = (screenY - app.pan.y) / app.zoom;
+
+        app.zoom = clamped;
+        app.pan.x = screenX - worldX * app.zoom;
+        app.pan.y = screenY - worldY * app.zoom;
+
+        applyViewportTransform();
+        updateZoomUI();
+      }
+
+      /**
+       * Maps a vertical pointer position on the zoom slider track to [MIN_ZOOM, MAX_ZOOM].
+       */
+      function updateZoomFromTrackClientY(clientY) {
+        const rect = zoomTrack.getBoundingClientRect();
+        if (rect.height <= 0) return;
+        const ratio = Math.max(0, Math.min(1, (rect.bottom - clientY) / rect.height));
+        setZoom(MIN_ZOOM + ratio * (MAX_ZOOM - MIN_ZOOM));
+      }
+
+      // =========================================================================
+      // 5. UNDO / REDO HISTORY (LAST 5 STEPS)
+      // =========================================================================
+      function captureDiagramSnapshot() {
+        return {
+          automatonMode: app.automatonMode,
+          customAlphabet: Array.isArray(app.customAlphabet) ? [...app.customAlphabet] : null,
+          states: app.states.map(s => ({ ...s })),
+          transitions: app.transitions.map(t => ({ ...t, symbols: [...t.symbols] })),
+          nextStateNum: app.nextStateNum,
+          nextTransNum: app.nextTransNum,
+          selectedStateId: app.selectedStateId,
+          selectedTransitionId: app.selectedTransitionId
+        };
+      }
+
+      function restoreDiagramSnapshot(snapshot) {
+        if (!snapshot) return;
+        if (snapshot.automatonMode) {
+          app.automatonMode = snapshot.automatonMode;
+        }
+        if (snapshot.customAlphabet !== undefined) {
+          app.customAlphabet = Array.isArray(snapshot.customAlphabet)
+            ? [...snapshot.customAlphabet]
+            : null;
+        }
+        app.states = snapshot.states.map(s => ({ ...s }));
+        app.transitions = snapshot.transitions.map(t => ({ ...t, symbols: [...t.symbols] }));
+        app.nextStateNum = snapshot.nextStateNum;
+        app.nextTransNum = snapshot.nextTransNum;
+        app.selectedStateId = snapshot.selectedStateId && getStateById(snapshot.selectedStateId)
+          ? snapshot.selectedStateId
+          : null;
+        app.selectedTransitionId = snapshot.selectedTransitionId && getTransitionById(snapshot.selectedTransitionId)
+          ? snapshot.selectedTransitionId
+          : null;
+        app.pendingTransitionFromId = null;
+        tempTransitionLine.classList.add('hidden');
+        presetSelect.value = '';
+        resetSimulation();
+        renderDiagram();
+      }
+
+      function updateUndoRedoButtons() {
+        btnUndo.disabled = app.undoStack.length === 0;
+        btnRedo.disabled = app.redoStack.length === 0;
+        btnUndo.title = app.undoStack.length > 0
+          ? `Undo (${app.undoStack.length}/${MAX_UNDO_STEPS}) — Ctrl+Z`
+          : 'Undo (Ctrl+Z)';
+        btnRedo.title = app.redoStack.length > 0
+          ? `Redo (${app.redoStack.length}/${MAX_UNDO_STEPS}) — Ctrl+Y`
+          : 'Redo (Ctrl+Y)';
+      }
+
+      function pushUndoSnapshot(existingSnapshot = null) {
+        const snap = existingSnapshot || captureDiagramSnapshot();
+        app.undoStack.push(snap);
+        if (app.undoStack.length > MAX_UNDO_STEPS) {
+          app.undoStack.shift();
+        }
+        app.redoStack = [];
+        updateUndoRedoButtons();
+      }
+
+      function undoAction() {
+        if (app.undoStack.length === 0) return;
+        app.redoStack.push(captureDiagramSnapshot());
+        if (app.redoStack.length > MAX_UNDO_STEPS) {
+          app.redoStack.shift();
+        }
+        const prev = app.undoStack.pop();
+        restoreDiagramSnapshot(prev);
+        updateUndoRedoButtons();
+        showToast('Undid last action');
+      }
+
+      function redoAction() {
+        if (app.redoStack.length === 0) return;
+        app.undoStack.push(captureDiagramSnapshot());
+        if (app.undoStack.length > MAX_UNDO_STEPS) {
+          app.undoStack.shift();
+        }
+        const next = app.redoStack.pop();
+        restoreDiagramSnapshot(next);
+        updateUndoRedoButtons();
+        showToast('Redid action');
+      }
+
+      // =========================================================================
+      // 6. ANALYZER, TRAP DETECTION, NEON ROLE VISUALS & TRANSITION GEOMETRY
+      // =========================================================================
+      function parseSymbolInput(raw) {
+        const seen = new Set();
+        const result = [];
+        String(raw || '').split(',').forEach(part => {
+          let token = part.trim();
+          if (!token) return;
+          if (token.toLowerCase() === 'eps' || token.toLowerCase() === 'epsilon' || token === 'λ') {
+            token = EPSILON;
+          }
+          if (!seen.has(token)) {
+            seen.add(token);
+            result.push(token);
+          }
+        });
+        return result;
+      }
+
+      // Collects all non-ε symbols currently referenced by transitions
+      function getUsedAlphabetSet() {
+        const syms = new Set();
+        app.transitions.forEach(t => {
+          if (!Array.isArray(t.symbols)) return;
+          t.symbols.forEach(sym => {
+            if (sym && sym !== EPSILON) syms.add(sym);
+          });
+        });
+        return syms;
+      }
+
+      // Returns the effective alphabet Σ (union of explicit custom Σ and transition symbols)
+      function getAlphabet() {
+        const syms = getUsedAlphabetSet();
+        if (Array.isArray(app.customAlphabet)) {
+          app.customAlphabet.forEach(sym => {
+            if (sym && sym !== EPSILON) syms.add(sym);
+          });
+        }
+        return Array.from(syms).sort();
+      }
+
+      function findDfaViolations() {
+        const violations = [];
+        const byStateAndSymbol = new Map();
+
+        app.transitions.forEach(t => {
+          const fromS = getStateById(t.from);
+          const toS = getStateById(t.to);
+          const fromLabel = fromS ? fromS.label : t.from;
+          const toLabel = toS ? toS.label : t.to;
+
+          if (t.symbols.includes(EPSILON)) {
+            violations.push(`${fromLabel} → ${toLabel} uses an ε-transition`);
+          }
+
+          t.symbols.forEach(sym => {
+            if (sym === EPSILON) return;
+            const key = `${t.from}::${sym}`;
+            if (!byStateAndSymbol.has(key)) {
+              byStateAndSymbol.set(key, { fromLabel, sym, targets: [] });
+            }
+            byStateAndSymbol.get(key).targets.push(toLabel);
+          });
+        });
+
+        byStateAndSymbol.forEach(({ fromLabel, sym, targets }) => {
+          if (targets.length > 1) {
+            violations.push(`State ${fromLabel} has multiple transitions on '${sym}' (→ ${targets.join(', ')})`);
+          }
+        });
+
+        return violations;
+      }
+
+      function validateDfaTransitionCandidate(fromId, symbols, excludeTransId = null) {
+        if (app.automatonMode !== 'dfa') return null;
+
+        if (symbols.includes(EPSILON)) {
+          return 'ε-transitions are not allowed in DFA Mode.';
+        }
+
+        const fromS = getStateById(fromId);
+        const fromLabel = fromS ? fromS.label : fromId;
+
+        for (const sym of symbols) {
+          const conflict = app.transitions.find(
+            t => t.from === fromId && t.id !== excludeTransId && t.symbols.includes(sym)
+          );
+          if (conflict) {
+            const targetS = getStateById(conflict.to);
+            const targetLabel = targetS ? targetS.label : conflict.to;
+            return `State ${fromLabel} already has a transition on '${sym}' (→ ${targetLabel}). DFAs cannot be nondeterministic.`;
+          }
+        }
+
+        return null;
+      }
+
+      function analyzeAutomaton() {
+        const alphabet = getAlphabet();
+        const violations = findDfaViolations();
+        const missingTransitions = [];
+
+        app.states.forEach(s => {
+          alphabet.forEach(sym => {
+            const hasEdge = app.transitions.some(t => t.from === s.id && t.symbols.includes(sym));
+            if (!hasEdge) {
+              missingTransitions.push({
+                stateId: s.id,
+                stateLabel: s.label,
+                symbol: sym
+              });
+            }
+          });
+        });
+
+        const hasInitial = app.states.some(s => s.isInitial);
+        const isCompleteDfa = violations.length === 0 && hasInitial && app.states.length > 0 && missingTransitions.length === 0;
+
+        return {
+          alphabet,
+          violations,
+          missingTransitions,
+          hasInitial,
+          isCompleteDfa
+        };
+      }
+
+      /**
+       * Automatically detects dead/trap states using reverse reachability from accepting states.
+       * When at least one accepting state exists, any state with no path to an accepting state is marked as a trap.
+       */
+      function computeTrapStateIds() {
+        const trapIds = new Set();
+        const acceptingStates = app.states.filter(s => s.isAccepting);
+        if (acceptingStates.length === 0) {
+          return trapIds;
+        }
+
+        // Build reverse adjacency map (including ε-transitions)
+        const revAdj = new Map();
+        app.states.forEach(s => revAdj.set(s.id, []));
+        app.transitions.forEach(t => {
+          if (revAdj.has(t.to)) {
+            revAdj.get(t.to).push(t.from);
+          }
+        });
+
+        // Reverse BFS from all accepting states
+        const canReachAccepting = new Set();
+        const queue = [];
+        acceptingStates.forEach(s => {
+          canReachAccepting.add(s.id);
+          queue.push(s.id);
+        });
+
+        while (queue.length > 0) {
+          const curr = queue.shift();
+          const preds = revAdj.get(curr) || [];
+          for (const prev of preds) {
+            if (!canReachAccepting.has(prev)) {
+              canReachAccepting.add(prev);
+              queue.push(prev);
+            }
+          }
+        }
+
+        app.states.forEach(s => {
+          if (!canReachAccepting.has(s.id)) {
+            trapIds.add(s.id);
+          }
+        });
+
+        return trapIds;
+      }
+
+      /**
+       * Returns additive neon color styling for a state based on its active roles:
+       * Initial = Neon Green, Trap = Neon Red (non-accepting only), Final = Neon Blue.
+       */
+      function getStateRoleVisuals(state, isTrap) {
+        const init = Boolean(state.isInitial);
+        const fin = Boolean(state.isAccepting);
+        const trap = Boolean(isTrap) && !fin;
+
+        if (init && fin) {
+          return {
+            hasRole: true,
+            fill: '#faff00',
+            stroke: '#717400',
+            innerStroke: '#1e293b',
+            textFill: '#0f172a',
+            glowColor: '#faff00'
+          };
+        }
+        if (init && trap) {
+          return {
+            hasRole: true,
+            fill: '#ff7b00',
+            stroke: '#9a3412',
+            innerStroke: '#1e293b',
+            textFill: '#0f172a',
+            glowColor: '#ff7b00'
+          };
+        }
+        if (init) {
+          return {
+            hasRole: true,
+            fill: '#39ff14',
+            stroke: '#15803d',
+            innerStroke: '#0f172a',
+            textFill: '#0f172a',
+            glowColor: '#39ff14'
+          };
+        }
+        if (trap) {
+          return {
+            hasRole: true,
+            fill: '#ff2a55',
+            stroke: '#9f1239',
+            innerStroke: '#ffffff',
+            textFill: '#ffffff',
+            glowColor: '#ff2a55'
+          };
+        }
+        if (fin) {
+          return {
+            hasRole: true,
+            fill: '#00c8ff',
+            stroke: '#0369a1',
+            innerStroke: '#0f172a',
+            textFill: '#0f172a',
+            glowColor: '#00c8ff'
+          };
+        }
+
+        return {
+          hasRole: false,
+          fill: '#ffffff',
+          stroke: '#334155',
+          innerStroke: '#334155',
+          textFill: '#0f172a',
+          glowColor: null
+        };
+      }
+
+      function renderQuickSymbols(alphabet) {
+        const defaults = alphabet.length > 0 ? alphabet : ['0', '1', 'a', 'b'];
+        quickSymbolsBar.innerHTML = '<span class="text-[10px] text-slate-400">Add:</span>';
+        defaults.forEach(sym => {
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'px-1.5 py-0.5 rounded font-mono text-[11px] font-semibold bg-slate-100 hover:bg-indigo-100 hover:text-indigo-700 text-slate-700 border border-slate-200 transition cursor-pointer leading-none';
+          btn.textContent = sym;
+          btn.addEventListener('click', () => {
+            simInput.value += sym;
+            resetSimulation();
+            simInput.focus();
+          });
+          quickSymbolsBar.appendChild(btn);
+        });
+      }
+
+      function updateAnalyzerUI() {
+        const isDfa = app.automatonMode === 'dfa';
+
+        modeBtnDfa.className = isDfa
+          ? 'px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer bg-indigo-600 text-white shadow-xs'
+          : 'px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer text-slate-600 hover:text-slate-900';
+
+        modeBtnNfa.className = !isDfa
+          ? 'px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer bg-purple-600 text-white shadow-xs'
+          : 'px-3 py-1 rounded-lg text-xs font-bold transition-all cursor-pointer text-slate-600 hover:text-slate-900';
+
+        traceHeaderTitle.textContent = isDfa ? 'DFA Execution Trace' : 'NFA Subset Trace (ε-closure)';
+        traceColState.textContent = isDfa ? 'Current State' : 'Active States';
+
+        const info = analyzeAutomaton();
+        const usedSet = getUsedAlphabetSet();
+        const hasExtraCustom = Array.isArray(app.customAlphabet) &&
+          app.customAlphabet.some(sym => !usedSet.has(sym));
+
+        alphabetDisplayText.textContent = info.alphabet.length > 0
+          ? `Σ = { ${info.alphabet.join(', ')} }`
+          : 'Σ = { ∅ }';
+        alphabetDisplay.title = hasExtraCustom
+          ? 'Custom Input Alphabet Σ (click to edit)'
+          : 'Detected Input Alphabet Σ (click to edit)';
+        alphabetDisplay.className = hasExtraCustom
+          ? 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 hover:border-indigo-300 transition cursor-pointer shrink-0'
+          : 'inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-mono font-medium bg-slate-100 hover:bg-indigo-50 text-slate-600 hover:text-indigo-700 border border-slate-200 hover:border-indigo-300 transition cursor-pointer shrink-0';
+
+        renderQuickSymbols(info.alphabet);
+
+        // Reset Trap button visibility by default
+        btnCompleteTrap.classList.add('hidden');
+        btnCompleteTrap.classList.remove('inline-flex');
+
+        if (isDfa) {
+          if (app.states.length === 0) {
+            analyzerBadge.className = 'flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border transition-all bg-slate-50 text-slate-600 border-slate-200';
+            analyzerDot.className = 'w-2 h-2 rounded-full bg-slate-400';
+            analyzerLabel.textContent = 'Blank DFA';
+            analyzerSub.textContent = 'Add states to begin';
+          } else if (!info.hasInitial) {
+            analyzerBadge.className = 'flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border transition-all bg-amber-50 text-amber-800 border-amber-200';
+            analyzerDot.className = 'w-2 h-2 rounded-full bg-amber-500';
+            analyzerLabel.textContent = 'No Start State';
+            analyzerSub.textContent = 'Mark an initial state';
+          } else if (info.violations.length > 0) {
+            analyzerBadge.className = 'flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border transition-all bg-rose-50 text-rose-700 border-rose-200';
+            analyzerDot.className = 'w-2 h-2 rounded-full bg-rose-500';
+            analyzerLabel.textContent = 'Invalid DFA';
+            analyzerSub.textContent = `${info.violations.length} conflict(s)`;
+          } else if (info.missingTransitions.length > 0) {
+            analyzerBadge.className = 'flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border transition-all bg-amber-50 text-amber-800 border-amber-200';
+            analyzerDot.className = 'w-2 h-2 rounded-full bg-amber-500';
+            analyzerLabel.textContent = 'Incomplete DFA';
+            analyzerSub.textContent = `${info.missingTransitions.length} missing`;
+            btnCompleteTrap.classList.remove('hidden');
+            btnCompleteTrap.classList.add('inline-flex');
+          } else {
+            analyzerBadge.className = 'flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border transition-all bg-indigo-50 text-indigo-700 border-indigo-200';
+            analyzerDot.className = 'w-2 h-2 rounded-full bg-indigo-600';
+            analyzerLabel.textContent = 'Complete DFA';
+            analyzerSub.textContent = 'Deterministic';
+          }
+        } else {
+          const hasEps = app.transitions.some(t => t.symbols.includes(EPSILON));
+          if (app.states.length === 0) {
+            analyzerBadge.className = 'flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border transition-all bg-slate-50 text-slate-600 border-slate-200';
+            analyzerDot.className = 'w-2 h-2 rounded-full bg-slate-400';
+            analyzerLabel.textContent = 'Blank NFA';
+            analyzerSub.textContent = 'ε-transitions enabled';
+          } else if (!info.hasInitial) {
+            analyzerBadge.className = 'flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border transition-all bg-amber-50 text-amber-800 border-amber-200';
+            analyzerDot.className = 'w-2 h-2 rounded-full bg-amber-500';
+            analyzerLabel.textContent = 'No Start State';
+            analyzerSub.textContent = 'Mark an initial state';
+          } else {
+            analyzerBadge.className = 'flex items-center gap-2 px-3 py-1 rounded-full text-xs font-semibold border transition-all bg-purple-50 text-purple-700 border-purple-200';
+            analyzerDot.className = 'w-2 h-2 rounded-full bg-purple-600';
+            analyzerLabel.textContent = hasEps ? 'ε-NFA' : 'NFA';
+            analyzerSub.textContent = hasEps
+              ? 'Uses ε-closure'
+              : (info.violations.length > 0 ? 'Multiple paths' : 'Deterministic subset');
+          }
+        }
+      }
+
+      function setAutomatonMode(nextMode) {
+        if (nextMode === app.automatonMode) return;
+
+        if (nextMode === 'dfa') {
+          const violations = findDfaViolations();
+          if (violations.length > 0) {
+            conflictList.innerHTML = '';
+            violations.forEach(msg => {
+              const li = document.createElement('li');
+              li.textContent = msg;
+              conflictList.appendChild(li);
+            });
+            conflictModalBackdrop.classList.remove('hidden');
+            return;
+          }
+        }
+
+        app.automatonMode = nextMode;
+        resetSimulation();
+        renderDiagram();
+        showToast(`Switched to ${nextMode.toUpperCase()} Mode`);
+      }
+
+      function computeTransitionGeometry(t, fromState, toState) {
+        // Self-loop above the state
+        if (t.from === t.to) {
+          const startX = fromState.x - 10;
+          const startY = fromState.y - STATE_RADIUS + 2;
+          const endX = fromState.x + 10;
+          const endY = fromState.y - STATE_RADIUS + 1;
+          const cp1X = fromState.x - 36;
+          const cp1Y = fromState.y - STATE_RADIUS - 58;
+          const cp2X = fromState.x + 36;
+          const cp2Y = fromState.y - STATE_RADIUS - 58;
+
+          return {
+            pathD: `M ${startX.toFixed(1)} ${startY.toFixed(1)} C ${cp1X.toFixed(1)} ${cp1Y.toFixed(1)}, ${cp2X.toFixed(1)} ${cp2Y.toFixed(1)}, ${endX.toFixed(1)} ${endY.toFixed(1)}`,
+            labelX: fromState.x,
+            labelY: fromState.y - STATE_RADIUS - 50
+          };
+        }
+
+        const dx = toState.x - fromState.x;
+        const dy = toState.y - fromState.y;
+        const dist = Math.hypot(dx, dy) || 1;
+        const ux = dx / dist;
+        const uy = dy / dist;
+        const nx = -uy;
+        const ny = ux;
+
+        // Curve bidirectional edges symmetrically so they never overlap
+        const hasReverse = app.transitions.some(
+          other => other.id !== t.id && other.from === t.to && other.to === t.from
+        );
+        const curveOffset = hasReverse ? 34 : 0;
+
+        const mx = (fromState.x + toState.x) / 2;
+        const my = (fromState.y + toState.y) / 2;
+        const cpx = mx + nx * curveOffset;
+        const cpy = my + ny * curveOffset;
+
+        const sdx = cpx - fromState.x;
+        const sdy = cpy - fromState.y;
+        const sdist = Math.hypot(sdx, sdy) || 1;
+        const startX = fromState.x + (sdx / sdist) * STATE_RADIUS;
+        const startY = fromState.y + (sdy / sdist) * STATE_RADIUS;
+
+        const edx = cpx - toState.x;
+        const edy = cpy - toState.y;
+        const edist = Math.hypot(edx, edy) || 1;
+        const endX = toState.x + (edx / edist) * (STATE_RADIUS + 3);
+        const endY = toState.y + (edy / edist) * (STATE_RADIUS + 3);
+
+        const labelX = 0.25 * startX + 0.5 * cpx + 0.25 * endX;
+        const labelY = 0.25 * startY + 0.5 * cpy + 0.25 * endY;
+
+        return {
+          pathD: `M ${startX.toFixed(1)} ${startY.toFixed(1)} Q ${cpx.toFixed(1)} ${cpy.toFixed(1)} ${endX.toFixed(1)} ${endY.toFixed(1)}`,
+          labelX,
+          labelY
+        };
+      }
+
+      // =========================================================================
+      // 7. SVG DIAGRAM RENDERER
+      // =========================================================================
+      function renderDiagram() {
+        applyViewportTransform();
+        transitionsLayer.innerHTML = '';
+        statesLayer.innerHTML = '';
+
+        // Toggle empty canvas hint
+        if (app.states.length === 0) {
+          emptyCanvasHint.classList.remove('hidden');
+          emptyCanvasBadge.textContent = `Blank ${app.automatonMode.toUpperCase()} Canvas`;
+        } else {
+          emptyCanvasHint.classList.add('hidden');
+        }
+
+        // Compute automatic trap states in real time
+        const trapStateIds = computeTrapStateIds();
+
+        // Keep state and transition cursors aligned with the active tool mode
+        const elementCursorClass = app.toolMode === 'add-transition'
+          ? 'cursor-crosshair'
+          : app.toolMode === 'delete'
+            ? 'cursor-not-allowed'
+            : 'cursor-pointer';
+
+        // 1. Render Transitions
+        app.transitions.forEach(t => {
+          const fromState = getStateById(t.from);
+          const toState = getStateById(t.to);
+          if (!fromState || !toState) return;
+
+          const geom = computeTransitionGeometry(t, fromState, toState);
+          const isSelected = app.selectedTransitionId === t.id;
+          const isTraversed = app.sim.traversedTransitionIds.has(t.id);
+
+          const g = createSvgEl('g', {
+            class: `transition-group ${elementCursorClass}`,
+            'data-id': t.id
+          });
+
+          // Wide invisible hit path for effortless clicking/tapping
+          const hitPath = createSvgEl('path', {
+            d: geom.pathD,
+            fill: 'none',
+            stroke: 'transparent',
+            'stroke-width': '18'
+          });
+
+          const strokeColor = isTraversed
+            ? '#10b981'
+            : isSelected
+              ? '#4f46e5'
+              : '#475569';
+          const markerUrl = isTraversed
+            ? 'url(#arrow-active)'
+            : isSelected
+              ? 'url(#arrow-selected)'
+              : 'url(#arrow-default)';
+
+          const visiblePath = createSvgEl('path', {
+            d: geom.pathD,
+            fill: 'none',
+            stroke: strokeColor,
+            'stroke-width': isTraversed || isSelected ? '2.6' : '2',
+            'marker-end': markerUrl
+          });
+
+          const labelStr = t.symbols.join(', ');
+          const badgeWidth = Math.max(24, labelStr.length * 8 + 12);
+          const badgeHeight = 20;
+
+          const labelBg = createSvgEl('rect', {
+            x: (geom.labelX - badgeWidth / 2).toFixed(1),
+            y: (geom.labelY - badgeHeight / 2).toFixed(1),
+            width: badgeWidth,
+            height: badgeHeight,
+            rx: '6',
+            fill: isTraversed ? '#ecfdf5' : isSelected ? '#eef2ff' : '#ffffff',
+            stroke: isTraversed ? '#10b981' : isSelected ? '#6366f1' : '#cbd5e1',
+            'stroke-width': isSelected || isTraversed ? '1.6' : '1.1'
+          });
+
+          const labelText = createSvgEl('text', {
+            x: geom.labelX.toFixed(1),
+            y: (geom.labelY + 4).toFixed(1),
+            'text-anchor': 'middle',
+            'font-family': 'JetBrains Mono, monospace',
+            'font-size': '12',
+            'font-weight': '600',
+            fill: isTraversed ? '#047857' : isSelected ? '#4338ca' : '#1e293b'
+          });
+          labelText.textContent = labelStr;
+
+          g.appendChild(hitPath);
+          g.appendChild(visiblePath);
+          g.appendChild(labelBg);
+          g.appendChild(labelText);
+
+          // Intercept pointer start so canvas mousedown/touchstart does not re-render mid-click
+          const handleTransitionPointerDown = (e) => {
+            if (e.button !== undefined && e.button !== 0) return;
+            e.stopPropagation();
+            hideContextMenu();
+
+            if (app.toolMode === 'delete') {
+              deleteTransition(t.id);
+              return;
+            }
+
+            app.selectedTransitionId = t.id;
+            app.selectedStateId = null;
+            updateInspector();
+            renderDiagram();
+          };
+
+          g.addEventListener('mousedown', handleTransitionPointerDown);
+          g.addEventListener('touchstart', handleTransitionPointerDown, { passive: true });
+
+          g.addEventListener('dblclick', (e) => {
+            e.stopPropagation();
+            openEditTransitionModal(t.id);
+          });
+
+          transitionsLayer.appendChild(g);
+        });
+
+        // 2. Render States
+        app.states.forEach(s => {
+          const isSelected = app.selectedStateId === s.id;
+          const isPendingSource = app.pendingTransitionFromId === s.id;
+          const isActiveSim = app.sim.activeStateIds.has(s.id);
+          const isTrap = trapStateIds.has(s.id);
+          const roleVis = getStateRoleVisuals(s, isTrap);
+
+          const g = createSvgEl('g', {
+            class: `state-group ${elementCursorClass}`,
+            transform: `translate(${s.x}, ${s.y})`,
+            'data-id': s.id
+          });
+
+          // Initial State incoming arrow
+          if (s.isInitial) {
+            const startArrow = createSvgEl('line', {
+              x1: -(STATE_RADIUS + 34),
+              y1: 0,
+              x2: -(STATE_RADIUS + 3),
+              y2: 0,
+              stroke: '#16a34a',
+              'stroke-width': '2.6',
+              'marker-end': 'url(#arrow-start)'
+            });
+            g.appendChild(startArrow);
+          }
+
+          // Active simulation outer pulse halo
+          if (isActiveSim) {
+            const activeHalo = createSvgEl('circle', {
+              r: STATE_RADIUS + 9,
+              fill: 'rgba(16, 185, 129, 0.16)',
+              stroke: '#10b981',
+              'stroke-width': '2.5',
+              class: 'state-active-halo'
+            });
+            g.appendChild(activeHalo);
+          }
+
+          // Selection or Transition-source outer ring
+          if (isSelected || isPendingSource) {
+            const selRing = createSvgEl('circle', {
+              r: STATE_RADIUS + 6,
+              fill: 'none',
+              stroke: isPendingSource ? '#f59e0b' : '#4f46e5',
+              'stroke-width': '2.2',
+              'stroke-dasharray': isPendingSource ? '4,3' : 'none'
+            });
+            g.appendChild(selRing);
+          }
+
+          // Dedicated luminous neon glow halo behind main circle (keeps text & inner ring sharp)
+          if (roleVis.hasRole && roleVis.glowColor) {
+            const neonHalo = createSvgEl('circle', {
+              r: STATE_RADIUS + 3,
+              fill: roleVis.glowColor,
+              opacity: '0.5',
+              filter: 'url(#neon-halo-blur)'
+            });
+            g.appendChild(neonHalo);
+          }
+
+          // Main State Circle with real-time additive neon role fill
+          const mainCircle = createSvgEl('circle', {
+            r: STATE_RADIUS,
+            fill: roleVis.fill,
+            stroke: roleVis.stroke,
+            'stroke-width': roleVis.hasRole ? '2.5' : '2.2'
+          });
+          g.appendChild(mainCircle);
+
+          // Accepting State inner concentric ring
+          if (s.isAccepting) {
+            const innerCircle = createSvgEl('circle', {
+              r: STATE_RADIUS - 5,
+              fill: 'none',
+              stroke: roleVis.innerStroke,
+              'stroke-width': '2'
+            });
+            g.appendChild(innerCircle);
+          }
+
+          // State Label
+          const text = createSvgEl('text', {
+            x: '0',
+            y: '4.5',
+            'text-anchor': 'middle',
+            'font-family': 'JetBrains Mono, monospace',
+            'font-size': s.label.length > 4 ? '11' : '13',
+            'font-weight': '700',
+            fill: roleVis.textFill
+          });
+          text.textContent = s.label;
+          g.appendChild(text);
+
+          // State Pointer Events (Mouse + Touch)
+          const handleStateStart = (clientX, clientY, isRightClick = false) => {
+            if (isRightClick) return;
+            hideContextMenu();
+
+            if (app.toolMode === 'delete') {
+              deleteState(s.id);
+              return;
+            }
+
+            if (app.toolMode === 'add-transition') {
+              if (!app.pendingTransitionFromId) {
+                app.pendingTransitionFromId = s.id;
+                app.selectedStateId = s.id;
+                app.selectedTransitionId = null;
+                updateInspector();
+                renderDiagram();
+                showToast(`Select target state for transition from ${s.label}`);
+              } else {
+                const fromId = app.pendingTransitionFromId;
+                app.pendingTransitionFromId = null;
+                tempTransitionLine.classList.add('hidden');
+                renderDiagram();
+                openCreateTransitionModal(fromId, s.id);
+              }
+              return;
+            }
+
+            // Select / Move mode
+            app.selectedStateId = s.id;
+            app.selectedTransitionId = null;
+            app.draggingStateId = s.id;
+            app.dragStartSnapshot = captureDiagramSnapshot();
+            app.dragMoved = false;
+            const pt = getSvgPoint(clientX, clientY);
+            app.dragOffset = { x: pt.x - s.x, y: pt.y - s.y };
+            updateInspector();
+            renderDiagram();
+          };
+
+          g.addEventListener('mousedown', (e) => {
+            if (e.button !== 0) return;
+            e.stopPropagation();
+            handleStateStart(e.clientX, e.clientY, false);
+          });
+
+          g.addEventListener('touchstart', (e) => {
+            if (e.touches.length !== 1) return;
+            e.stopPropagation();
+            handleStateStart(e.touches[0].clientX, e.touches[0].clientY, false);
+          }, { passive: true });
+
+          g.addEventListener('dblclick', (e) => {
+            e.stopPropagation();
+            toggleAcceptingState(s.id);
+          });
+
+          g.addEventListener('contextmenu', (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            app.selectedStateId = s.id;
+            app.selectedTransitionId = null;
+            updateInspector();
+            renderDiagram();
+            openContextMenu(e.clientX, e.clientY, s.id);
+          });
+
+          statesLayer.appendChild(g);
+        });
+
+        updateInspector();
+        updateAnalyzerUI();
+      }
+
+      // =========================================================================
+      // 8. STATE & TRANSITION CRUD OPERATIONS
+      // =========================================================================
+      function addStateAt(x, y) {
+        pushUndoSnapshot();
+        const id = `s_${Date.now()}_${app.nextStateNum}`;
+        const label = `q${app.nextStateNum++}`;
+        const isFirst = app.states.length === 0;
+        app.states.push({
+          id,
+          label,
+          x: Math.round(x),
+          y: Math.round(y),
+          isInitial: isFirst,
+          isAccepting: false
+        });
+        app.selectedStateId = id;
+        app.selectedTransitionId = null;
+        presetSelect.value = '';
+        resetSimulation();
+        renderDiagram();
+      }
+
+      function toggleInitialState(stateId) {
+        const target = getStateById(stateId);
+        if (!target) return;
+        pushUndoSnapshot();
+        const nextVal = !target.isInitial;
+        app.states.forEach(s => {
+          s.isInitial = (s.id === stateId) ? nextVal : false;
+        });
+        presetSelect.value = '';
+        resetSimulation();
+        renderDiagram();
+      }
+
+      function toggleAcceptingState(stateId) {
+        const target = getStateById(stateId);
+        if (!target) return;
+        pushUndoSnapshot();
+        target.isAccepting = !target.isAccepting;
+        presetSelect.value = '';
+        resetSimulation();
+        renderDiagram();
+      }
+
+      function deleteState(stateId) {
+        const target = getStateById(stateId);
+        if (!target) return;
+        pushUndoSnapshot();
+        app.states = app.states.filter(s => s.id !== stateId);
+        app.transitions = app.transitions.filter(t => t.from !== stateId && t.to !== stateId);
+        if (app.selectedStateId === stateId) app.selectedStateId = null;
+        if (app.pendingTransitionFromId === stateId) app.pendingTransitionFromId = null;
+        presetSelect.value = '';
+        resetSimulation();
+        renderDiagram();
+        showToast(`Deleted state ${target.label}`);
+      }
+
+      function deleteTransition(transId) {
+        const target = getTransitionById(transId);
+        if (!target) return;
+        pushUndoSnapshot();
+        app.transitions = app.transitions.filter(t => t.id !== transId);
+        if (app.selectedTransitionId === transId) app.selectedTransitionId = null;
+        presetSelect.value = '';
+        resetSimulation();
+        renderDiagram();
+        showToast('Deleted transition');
+      }
+
+      function completeDfaWithTrapState() {
+        const info = analyzeAutomaton();
+        if (app.automatonMode !== 'dfa' || info.missingTransitions.length === 0) return;
+
+        pushUndoSnapshot();
+        const trapId = `s_${Date.now()}_${app.nextStateNum}`;
+        const trapLabel = `q${app.nextStateNum++}`;
+
+        const avgX = app.states.length > 0
+          ? app.states.reduce((acc, s) => acc + s.x, 0) / app.states.length
+          : 300;
+        const maxY = app.states.length > 0
+          ? Math.max(...app.states.map(s => s.y))
+          : 180;
+
+        app.states.push({
+          id: trapId,
+          label: trapLabel,
+          x: Math.round(avgX),
+          y: Math.round(maxY + 125),
+          isInitial: false,
+          isAccepting: false
+        });
+
+        // Group missing transitions by source state
+        const bySource = new Map();
+        info.missingTransitions.forEach(m => {
+          if (!bySource.has(m.stateId)) bySource.set(m.stateId, []);
+          bySource.get(m.stateId).push(m.symbol);
+        });
+
+        bySource.forEach((syms, fromId) => {
+          const existing = app.transitions.find(t => t.from === fromId && t.to === trapId);
+          if (existing) {
+            existing.symbols = Array.from(new Set([...existing.symbols, ...syms]));
+          } else {
+            app.transitions.push({
+              id: `t_${Date.now()}_${app.nextTransNum++}`,
+              from: fromId,
+              to: trapId,
+              symbols: syms
+            });
+          }
+        });
+
+        // Self-loop on trap state for all symbols in Σ
+        if (info.alphabet.length > 0) {
+          app.transitions.push({
+            id: `t_${Date.now()}_${app.nextTransNum++}`,
+            from: trapId,
+            to: trapId,
+            symbols: [...info.alphabet]
+          });
+        }
+
+        presetSelect.value = '';
+        resetSimulation();
+        renderDiagram();
+        showToast(`Added trap state ${trapLabel} to complete DFA`);
+      }
+
+      // =========================================================================
+      // 9. INSPECTOR BAR, CONTEXT MENU & CUSTOM PROMPT MODAL
+      // =========================================================================
+      function updateInspector() {
+        const selState = app.selectedStateId ? getStateById(app.selectedStateId) : null;
+        const selTrans = app.selectedTransitionId ? getTransitionById(app.selectedTransitionId) : null;
+
+        if (!selState && !selTrans) {
+          selectionInspector.classList.add('hidden');
+          inspectorStateControls.classList.add('hidden');
+          inspectorTransControls.classList.add('hidden');
+          return;
+        }
+
+        selectionInspector.classList.remove('hidden');
+
+        if (selState) {
+          inspectorStateControls.classList.remove('hidden');
+          inspectorTransControls.classList.add('hidden');
+          inspStateName.textContent = selState.label;
+
+          const trapIds = computeTrapStateIds();
+          if (trapIds.has(selState.id)) {
+            inspTrapBadge.classList.remove('hidden');
+          } else {
+            inspTrapBadge.classList.add('hidden');
+          }
+
+          const btnInit = document.getElementById('btn-toggle-initial');
+          const btnAcc = document.getElementById('btn-toggle-accepting');
+
+          btnInit.className = selState.isInitial
+            ? 'px-2.5 py-1 rounded-lg font-semibold border border-lime-500 bg-lime-100 text-slate-900 transition cursor-pointer'
+            : 'px-2.5 py-1 rounded-lg font-medium border border-slate-200 hover:bg-lime-50 hover:border-lime-400 text-slate-700 transition cursor-pointer';
+
+          btnAcc.className = selState.isAccepting
+            ? 'px-2.5 py-1 rounded-lg font-semibold border border-sky-500 bg-sky-100 text-slate-900 transition cursor-pointer'
+            : 'px-2.5 py-1 rounded-lg font-medium border border-slate-200 hover:bg-sky-50 hover:border-sky-400 text-slate-700 transition cursor-pointer';
+        } else if (selTrans) {
+          inspectorStateControls.classList.add('hidden');
+          inspectorTransControls.classList.remove('hidden');
+          const fromS = getStateById(selTrans.from);
+          const toS = getStateById(selTrans.to);
+          inspTransLabel.textContent = `${fromS ? fromS.label : '?'} → ${toS ? toS.label : '?'} (${selTrans.symbols.join(', ')})`;
+        }
+      }
+
+      function openContextMenu(clientX, clientY, stateId) {
+        app.contextMenuStateId = stateId;
+        contextMenu.classList.remove('hidden');
+        const menuW = 192;
+        const menuH = 152;
+        const x = Math.min(clientX, window.innerWidth - menuW - 8);
+        const y = Math.min(clientY, window.innerHeight - menuH - 8);
+        contextMenu.style.left = `${x}px`;
+        contextMenu.style.top = `${y}px`;
+      }
+
+      function hideContextMenu() {
+        contextMenu.classList.add('hidden');
+        app.contextMenuStateId = null;
+      }
+
+      let activeModalSubmit = null;
+
+      function openPromptModal({ title, subtitle, initialValue, showEpsilonBtn, onSubmit }) {
+        modalTitle.textContent = title;
+        modalSubtitle.textContent = subtitle;
+        modalInput.value = initialValue || '';
+        modalError.classList.add('hidden');
+        modalError.textContent = '';
+
+        if (showEpsilonBtn && app.automatonMode === 'nfa') {
+          modalEpsBtn.classList.remove('hidden');
+        } else {
+          modalEpsBtn.classList.add('hidden');
+        }
+
+        activeModalSubmit = onSubmit;
+        modalBackdrop.classList.remove('hidden');
+        setTimeout(() => {
+          modalInput.focus();
+          modalInput.select();
+        }, 20);
+      }
+
+      function closePromptModal() {
+        modalBackdrop.classList.add('hidden');
+        activeModalSubmit = null;
+      }
+
+      function openCreateTransitionModal(fromId, toId) {
+        const fromS = getStateById(fromId);
+        const toS = getStateById(toId);
+        if (!fromS || !toS) return;
+
+        const hint = app.automatonMode === 'dfa'
+          ? `Enter comma-separated input symbol(s) for ${fromS.label} → ${toS.label} (e.g. 0 or a, b).`
+          : `Enter comma-separated symbol(s) for ${fromS.label} → ${toS.label} (e.g. a, b or ε).`;
+
+        openPromptModal({
+          title: `New Transition (${fromS.label} → ${toS.label})`,
+          subtitle: hint,
+          initialValue: '',
+          showEpsilonBtn: true,
+          onSubmit: (raw) => {
+            const symbols = parseSymbolInput(raw);
+            if (symbols.length === 0) {
+              return 'Please enter at least one transition symbol.';
+            }
+            const err = validateDfaTransitionCandidate(fromId, symbols, null);
+            if (err) return err;
+
+            pushUndoSnapshot();
+            const existing = app.transitions.find(t => t.from === fromId && t.to === toId);
+            if (existing) {
+              existing.symbols = Array.from(new Set([...existing.symbols, ...symbols]));
+              app.selectedTransitionId = existing.id;
+            } else {
+              const newId = `t_${Date.now()}_${app.nextTransNum++}`;
+              app.transitions.push({
+                id: newId,
+                from: fromId,
+                to: toId,
+                symbols
+              });
+              app.selectedTransitionId = newId;
+            }
+            app.selectedStateId = null;
+            presetSelect.value = '';
+            resetSimulation();
+            renderDiagram();
+            return null;
+          }
+        });
+      }
+
+      function openEditTransitionModal(transId) {
+        const t = getTransitionById(transId);
+        if (!t) return;
+        const fromS = getStateById(t.from);
+        const toS = getStateById(t.to);
+
+        openPromptModal({
+          title: `Edit Transition (${fromS ? fromS.label : '?'} → ${toS ? toS.label : '?'})`,
+          subtitle: 'Update comma-separated transition symbols:',
+          initialValue: t.symbols.join(', '),
+          showEpsilonBtn: true,
+          onSubmit: (raw) => {
+            const symbols = parseSymbolInput(raw);
+            if (symbols.length === 0) {
+              return 'Please enter at least one transition symbol.';
+            }
+            const err = validateDfaTransitionCandidate(t.from, symbols, t.id);
+            if (err) return err;
+
+            pushUndoSnapshot();
+            t.symbols = symbols;
+            presetSelect.value = '';
+            resetSimulation();
+            renderDiagram();
+            return null;
+          }
+        });
+      }
+
+      function openRenameStateModal(stateId) {
+        const s = getStateById(stateId);
+        if (!s) return;
+
+        openPromptModal({
+          title: `Rename State (${s.label})`,
+          subtitle: 'Enter a unique label for this state:',
+          initialValue: s.label,
+          showEpsilonBtn: false,
+          onSubmit: (raw) => {
+            const trimmed = raw.trim();
+            if (!trimmed) return 'State label cannot be empty.';
+            const duplicate = app.states.some(other => other.id !== s.id && other.label === trimmed);
+            if (duplicate) return `Another state is already named "${trimmed}".`;
+
+            pushUndoSnapshot();
+            s.label = trimmed;
+            presetSelect.value = '';
+            resetSimulation();
+            renderDiagram();
+            return null;
+          }
+        });
+      }
+
+      // Editable Alphabet (Σ) modal state & helpers
+      let draftAlphabet = [];
+
+      function showAlphabetModalError(msg) {
+        alphabetModalError.textContent = msg;
+        alphabetModalError.classList.remove('hidden');
+      }
+
+      function hideAlphabetModalError() {
+        alphabetModalError.textContent = '';
+        alphabetModalError.classList.add('hidden');
+      }
+
+      function renderAlphabetChips() {
+        const usedSet = getUsedAlphabetSet();
+        alphabetChips.innerHTML = '';
+
+        if (draftAlphabet.length === 0) {
+          const empty = document.createElement('span');
+          empty.className = 'text-xs font-mono text-slate-400 px-1';
+          empty.textContent = '∅ (no symbols yet)';
+          alphabetChips.appendChild(empty);
+          return;
+        }
+
+        draftAlphabet.forEach(sym => {
+          const isUsed = usedSet.has(sym);
+          const chip = document.createElement('span');
+          chip.className = isUsed
+            ? 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-mono text-xs font-bold bg-indigo-50 text-indigo-800 border border-indigo-200 cursor-pointer'
+            : 'inline-flex items-center gap-1 px-2 py-0.5 rounded-lg font-mono text-xs font-bold bg-white text-slate-800 border border-slate-300 shadow-2xs';
+
+          const label = document.createElement('span');
+          label.textContent = sym;
+          chip.appendChild(label);
+
+          if (isUsed) {
+            const lock = document.createElement('span');
+            lock.className = 'text-[10px] opacity-70';
+            lock.textContent = '🔒';
+            chip.title = `Symbol '${sym}' is used on existing transition(s)`;
+            chip.addEventListener('click', () => {
+              showAlphabetModalError(`Symbol '${sym}' is used on existing transitions. Update or delete those transitions first.`);
+            });
+            chip.appendChild(lock);
+          } else {
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'text-slate-400 hover:text-rose-600 text-[11px] leading-none cursor-pointer ml-0.5';
+            removeBtn.textContent = '✕';
+            removeBtn.title = `Remove '${sym}' from Σ`;
+            removeBtn.setAttribute('aria-label', `Remove ${sym}`);
+            removeBtn.addEventListener('click', () => {
+              draftAlphabet = draftAlphabet.filter(item => item !== sym);
+              hideAlphabetModalError();
+              renderAlphabetChips();
+            });
+            chip.appendChild(removeBtn);
+          }
+
+          alphabetChips.appendChild(chip);
+        });
+      }
+
+      // Validates and merges comma-separated single-character symbols into draftAlphabet
+      function addSymbolsToDraft(raw) {
+        const tokens = parseSymbolInput(raw);
+        if (tokens.length === 0) return null;
+
+        for (const token of tokens) {
+          if (token === EPSILON) {
+            return 'ε (epsilon) represents the empty string and cannot be in Σ.';
+          }
+          if (token.length > 1) {
+            return 'Each symbol must be a single character. Separate multiple symbols with commas (e.g. a, b).';
+          }
+        }
+
+        const next = new Set(draftAlphabet);
+        tokens.forEach(token => next.add(token));
+        draftAlphabet = Array.from(next).sort();
+        return null;
+      }
+
+      function openAlphabetModal() {
+        draftAlphabet = getAlphabet();
+        alphabetInput.value = '';
+        hideAlphabetModalError();
+        renderAlphabetChips();
+        alphabetModalBackdrop.classList.remove('hidden');
+        setTimeout(() => alphabetInput.focus(), 20);
+      }
+
+      function closeAlphabetModal() {
+        alphabetModalBackdrop.classList.add('hidden');
+        hideAlphabetModalError();
+      }
+
+      // =========================================================================
+      // 10. TOOL MODE & CANVAS POINTER INTERACTIONS
+      // =========================================================================
+      function setMode(mode) {
+        app.toolMode = mode;
+        app.pendingTransitionFromId = null;
+        tempTransitionLine.classList.add('hidden');
+
+        document.querySelectorAll('.tool-btn').forEach(btn => {
+          const isMatch = btn.dataset.mode === mode;
+          btn.className = isMatch
+            ? 'tool-btn flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer bg-indigo-600 text-white shadow-xs'
+            : mode === 'delete' && btn.dataset.mode === 'delete'
+              ? 'tool-btn flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-600 hover:bg-rose-50 hover:text-rose-600'
+              : 'tool-btn flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-lg text-xs font-semibold transition cursor-pointer text-slate-600 hover:bg-slate-100';
+        });
+
+        svg.style.cursor = (mode === 'add-state' || mode === 'add-transition')
+          ? 'crosshair'
+          : mode === 'delete'
+            ? 'not-allowed'
+            : 'grab';
+        renderDiagram();
+      }
+
+      function handleCanvasStart(clientX, clientY, button = 0) {
+        if (button !== 0) return;
+        hideContextMenu();
+
+        if (app.toolMode === 'add-state') {
+          const pt = getSvgPoint(clientX, clientY);
+          addStateAt(pt.x, pt.y);
+          return;
+        }
+
+        if (app.pendingTransitionFromId) {
+          app.pendingTransitionFromId = null;
+          tempTransitionLine.classList.add('hidden');
+          renderDiagram();
+          return;
+        }
+
+        app.selectedStateId = null;
+        app.selectedTransitionId = null;
+        app.isPanning = true;
+        app.panStart = { x: clientX - app.pan.x, y: clientY - app.pan.y };
+        svg.style.cursor = 'grabbing';
+        renderDiagram();
+      }
+
+      function handleCanvasMove(clientX, clientY) {
+        if (app.draggingStateId) {
+          const s = getStateById(app.draggingStateId);
+          if (s) {
+            const pt = getSvgPoint(clientX, clientY);
+            const nx = Math.round(pt.x - app.dragOffset.x);
+            const ny = Math.round(pt.y - app.dragOffset.y);
+            if (nx !== s.x || ny !== s.y) {
+              app.dragMoved = true;
+              s.x = nx;
+              s.y = ny;
+              renderDiagram();
+            }
+          }
+          return;
+        }
+
+        if (app.pendingTransitionFromId) {
+          const fromS = getStateById(app.pendingTransitionFromId);
+          if (fromS) {
+            const pt = getSvgPoint(clientX, clientY);
+            tempTransitionLine.setAttribute('x1', fromS.x);
+            tempTransitionLine.setAttribute('y1', fromS.y);
+            tempTransitionLine.setAttribute('x2', pt.x);
+            tempTransitionLine.setAttribute('y2', pt.y);
+            tempTransitionLine.classList.remove('hidden');
+          }
+          return;
+        }
+
+        if (app.isPanning) {
+          app.pan.x = clientX - app.panStart.x;
+          app.pan.y = clientY - app.panStart.y;
+          applyViewportTransform();
+        }
+      }
+
+      function handleCanvasEnd() {
+        if (app.draggingStateId && app.dragMoved && app.dragStartSnapshot) {
+          pushUndoSnapshot(app.dragStartSnapshot);
+          presetSelect.value = '';
+        }
+        app.draggingStateId = null;
+        app.dragStartSnapshot = null;
+        app.dragMoved = false;
+
+        if (app.isPanning) {
+          app.isPanning = false;
+          svg.style.cursor = (app.toolMode === 'add-state' || app.toolMode === 'add-transition')
+            ? 'crosshair'
+            : app.toolMode === 'delete'
+              ? 'not-allowed'
+              : 'grab';
+        }
+      }
+
+      /**
+       * Computes the world-space bounding box of the automaton diagram,
+       * including initial state arrows, self-loops, and transition label badges.
+       */
+      function getDiagramBounds() {
+        let minX = Infinity;
+        let maxX = -Infinity;
+        let minY = Infinity;
+        let maxY = -Infinity;
+
+        app.states.forEach(s => {
+          const leftExtra = s.isInitial ? 36 : 0;
+          minX = Math.min(minX, s.x - STATE_RADIUS - leftExtra);
+          maxX = Math.max(maxX, s.x + STATE_RADIUS);
+          minY = Math.min(minY, s.y - STATE_RADIUS);
+          maxY = Math.max(maxY, s.y + STATE_RADIUS);
+        });
+
+        app.transitions.forEach(t => {
+          const fromS = getStateById(t.from);
+          const toS = getStateById(t.to);
+          if (!fromS || !toS) return;
+
+          const labelStr = t.symbols.join(', ');
+          const badgeWidth = Math.max(24, labelStr.length * 8 + 12);
+          const badgeHeight = 20;
+          const geom = computeTransitionGeometry(t, fromS, toS);
+
+          minX = Math.min(minX, geom.labelX - badgeWidth / 2);
+          maxX = Math.max(maxX, geom.labelX + badgeWidth / 2);
+          minY = Math.min(minY, geom.labelY - badgeHeight / 2);
+          maxY = Math.max(maxY, geom.labelY + badgeHeight / 2);
+
+          if (t.from === t.to) {
+            minY = Math.min(minY, fromS.y - STATE_RADIUS - 62);
+          }
+        });
+
+        return { minX, maxX, minY, maxY };
+      }
+
+      /**
+       * Centers the full transition diagram in the canvas viewport and scales down
+       * only if needed so it clears the floating toolbar, zoom bar, and overlays.
+       */
+      function recenterCanvas() {
+        if (app.states.length === 0) {
+          app.zoom = 1;
+          app.pan = { x: 0, y: 0 };
+          updateZoomUI();
+          renderDiagram();
+          return;
+        }
+
+        const rect = svg.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) {
+          app.zoom = 1;
+          app.pan = { x: 0, y: 0 };
+          updateZoomUI();
+          renderDiagram();
+          return;
+        }
+
+        const { minX, maxX, minY, maxY } = getDiagramBounds();
+        const diagW = Math.max(1, maxX - minX);
+        const diagH = Math.max(1, maxY - minY);
+        const centerX = (minX + maxX) / 2;
+        const centerY = (minY + maxY) / 2;
+
+        // Reserve space around floating controls (top toolbar, left zoom bar, bottom legend)
+        const padLeft = 64;
+        const padRight = 28;
+        const padTop = 64;
+        const padBottom = 64;
+        const usableW = Math.max(1, rect.width - padLeft - padRight);
+        const usableH = Math.max(1, rect.height - padTop - padBottom);
+
+        const fitZoom = Math.min(1, usableW / diagW, usableH / diagH);
+        app.zoom = Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.floor(fitZoom * 100) / 100));
+
+        // Center in the full canvas when clear of overlays, otherwise center inside the usable region
+        const halfW = (diagW * app.zoom) / 2;
+        const halfH = (diagH * app.zoom) / 2;
+        const fullCenterX = rect.width / 2;
+        const fullCenterY = rect.height / 2;
+        const targetX = (fullCenterX - halfW >= padLeft && fullCenterX + halfW <= rect.width - padRight)
+          ? fullCenterX
+          : padLeft + usableW / 2;
+        const targetY = (fullCenterY - halfH >= padTop && fullCenterY + halfH <= rect.height - padBottom)
+          ? fullCenterY
+          : padTop + usableH / 2;
+
+        app.pan.x = Math.round(targetX - centerX * app.zoom);
+        app.pan.y = Math.round(targetY - centerY * app.zoom);
+        updateZoomUI();
+        renderDiagram();
+      }
+
+      // =========================================================================
+      // 11. DFA & NFA SIMULATION ENGINE (WITH STEP BACK & BATCH RUNNER)
+      // =========================================================================
+      function epsilonClosure(stateIds) {
+        const closure = new Set(stateIds);
+        const traversed = new Set();
+        const stack = Array.from(stateIds);
+
+        while (stack.length > 0) {
+          const curr = stack.pop();
+          for (const t of app.transitions) {
+            if (t.from === curr && t.symbols.includes(EPSILON)) {
+              traversed.add(t.id);
+              if (!closure.has(t.to)) {
+                closure.add(t.to);
+                stack.push(t.to);
+              }
+            }
+          }
+        }
+        return { closure, traversed };
+      }
+
+      function formatStateSet(stateIds) {
+        if (!stateIds || stateIds.size === 0) return '∅ (Dead)';
+        const labels = Array.from(stateIds)
+          .map(id => getStateById(id))
+          .filter(Boolean)
+          .map(s => s.label)
+          .sort();
+        if (app.automatonMode === 'dfa') {
+          return labels[0] || '∅';
+        }
+        return `{ ${labels.join(', ')} }`;
+      }
+
+      function saveSimulationSnapshot() {
+        app.sim.snapshots.push({
+          index: app.sim.index,
+          activeStateIds: new Set(app.sim.activeStateIds),
+          traversedTransitionIds: new Set(app.sim.traversedTransitionIds),
+          history: app.sim.history.map(h => ({ ...h })),
+          status: app.sim.status,
+          message: app.sim.message
+        });
+      }
+
+      function resetSimulation() {
+        app.sim = {
+          active: false,
+          input: simInput.value,
+          index: 0,
+          activeStateIds: new Set(),
+          traversedTransitionIds: new Set(),
+          history: [],
+          snapshots: [],
+          status: 'idle',
+          message: ''
+        };
+        renderSimulationUI();
+        renderDiagram();
+      }
+
+      function initSimulationRun() {
+        const initial = getInitialState();
+        if (!initial) {
+          app.sim.status = 'error';
+          app.sim.message = 'No initial state defined. Mark a state as Initial (▶) first.';
+          renderSimulationUI();
+          return false;
+        }
+
+        const input = simInput.value;
+        let startStates = new Set([initial.id]);
+        let startTraversed = new Set();
+
+        if (app.automatonMode === 'nfa') {
+          const res = epsilonClosure(startStates);
+          startStates = res.closure;
+          startTraversed = res.traversed;
+        }
+
+        app.sim = {
+          active: true,
+          input,
+          index: 0,
+          activeStateIds: startStates,
+          traversedTransitionIds: startTraversed,
+          history: [
+            {
+              step: 0,
+              read: '—',
+              remaining: input.length > 0 ? input : EPSILON,
+              statesStr: formatStateSet(startStates)
+            }
+          ],
+          snapshots: [],
+          status: 'running',
+          message: ''
+        };
+
+        if (input.length === 0) {
+          finalizeSimulationVerdict();
+        }
+        return true;
+      }
+
+      function finalizeSimulationVerdict() {
+        const accepted = Array.from(app.sim.activeStateIds).some(id => {
+          const s = getStateById(id);
+          return s && s.isAccepting;
+        });
+
+        if (accepted) {
+          app.sim.status = 'accepted';
+          app.sim.message = `Ended in accepting state ${formatStateSet(app.sim.activeStateIds)}.`;
+        } else {
+          app.sim.status = 'rejected';
+          app.sim.message = app.sim.activeStateIds.size === 0
+            ? 'Halted in dead configuration (no valid transition).'
+            : `Ended in non-accepting state ${formatStateSet(app.sim.activeStateIds)}.`;
+        }
+      }
+
+      function stepForward() {
+        if (!app.sim.active || app.sim.input !== simInput.value) {
+          if (!initSimulationRun()) return;
+          renderSimulationUI();
+          renderDiagram();
+          return;
+        }
+
+        if (app.sim.status === 'accepted' || app.sim.status === 'rejected' || app.sim.status === 'error') {
+          return;
+        }
+
+        saveSimulationSnapshot();
+
+        const symbol = app.sim.input[app.sim.index];
+        const nextStates = new Set();
+        const movedEdges = new Set();
+
+        for (const stateId of app.sim.activeStateIds) {
+          for (const t of app.transitions) {
+            if (t.from === stateId && t.symbols.includes(symbol)) {
+              nextStates.add(t.to);
+              movedEdges.add(t.id);
+            }
+          }
+        }
+
+        let finalStates = nextStates;
+        let allTraversed = movedEdges;
+
+        if (app.automatonMode === 'nfa' && nextStates.size > 0) {
+          const epsRes = epsilonClosure(nextStates);
+          finalStates = epsRes.closure;
+          epsRes.traversed.forEach(id => allTraversed.add(id));
+        }
+
+        app.sim.index += 1;
+        app.sim.activeStateIds = finalStates;
+        app.sim.traversedTransitionIds = allTraversed;
+
+        const rem = app.sim.input.slice(app.sim.index);
+        app.sim.history.push({
+          step: app.sim.index,
+          read: symbol,
+          remaining: rem.length > 0 ? rem : EPSILON,
+          statesStr: formatStateSet(finalStates)
+        });
+
+        if (finalStates.size === 0) {
+          app.sim.status = 'rejected';
+          app.sim.message = `No transition defined on '${symbol}'. Input rejected.`;
+        } else if (app.sim.index >= app.sim.input.length) {
+          finalizeSimulationVerdict();
+        }
+
+        renderSimulationUI();
+        renderDiagram();
+      }
+
+      function stepBack() {
+        if (!app.sim.active) return;
+        if (app.sim.snapshots.length === 0) {
+          resetSimulation();
+          return;
+        }
+        const prev = app.sim.snapshots.pop();
+        app.sim.index = prev.index;
+        app.sim.activeStateIds = prev.activeStateIds;
+        app.sim.traversedTransitionIds = prev.traversedTransitionIds;
+        app.sim.history = prev.history;
+        app.sim.status = prev.status;
+        app.sim.message = prev.message;
+        renderSimulationUI();
+        renderDiagram();
+      }
+
+      function runAllInput() {
+        if (!app.sim.active || app.sim.input !== simInput.value || app.sim.status !== 'running') {
+          if (!initSimulationRun()) return;
+        }
+        let guard = 0;
+        while (app.sim.status === 'running' && guard < 2000) {
+          stepForward();
+          guard++;
+        }
+        renderSimulationUI();
+        renderDiagram();
+      }
+
+      function evaluateStringQuietly(inputStr) {
+        const initial = getInitialState();
+        if (!initial) return { valid: false, accepted: false, reason: 'No Start' };
+
+        let current = new Set([initial.id]);
+        if (app.automatonMode === 'nfa') {
+          current = epsilonClosure(current).closure;
+        }
+
+        for (let i = 0; i < inputStr.length; i++) {
+          const sym = inputStr[i];
+          const next = new Set();
+          for (const sid of current) {
+            for (const t of app.transitions) {
+              if (t.from === sid && t.symbols.includes(sym)) {
+                next.add(t.to);
+              }
+            }
+          }
+          if (next.size === 0) {
+            return { valid: true, accepted: false };
+          }
+          current = app.automatonMode === 'nfa' ? epsilonClosure(next).closure : next;
+        }
+
+        const accepted = Array.from(current).some(id => {
+          const s = getStateById(id);
+          return s && s.isAccepting;
+        });
+        return { valid: true, accepted };
+      }
+
+      function renderSimulationUI() {
+        const inputVal = simInput.value;
+        btnSimBack.disabled = !app.sim.active;
+
+        // 1. Render Compact Tape Cells
+        tapeCells.innerHTML = '';
+        if (inputVal.length === 0) {
+          const cell = document.createElement('div');
+          cell.className = 'px-2 py-0.5 rounded border font-mono text-[11px] font-semibold whitespace-nowrap ' +
+            (app.sim.active
+              ? 'bg-indigo-100 border-indigo-400 text-indigo-800'
+              : 'bg-white border-slate-200 text-slate-500');
+          cell.textContent = `${EPSILON} (empty)`;
+          tapeCells.appendChild(cell);
+        } else {
+          for (let i = 0; i < inputVal.length; i++) {
+            const cell = document.createElement('div');
+            const isConsumed = app.sim.active && i < app.sim.index;
+            const isNext = app.sim.active && i === app.sim.index && app.sim.status === 'running';
+
+            cell.className = 'min-w-[22px] h-6 px-1 rounded border flex items-center justify-center font-bold text-[11px] transition shrink-0 ' +
+              (isNext
+                ? 'bg-indigo-600 text-white border-indigo-600 shadow-xs scale-105'
+                : isConsumed
+                  ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
+                  : 'bg-white text-slate-700 border-slate-200');
+            cell.textContent = inputVal[i];
+            tapeCells.appendChild(cell);
+          }
+        }
+
+        tapeStatusText.textContent = app.sim.active
+          ? `${app.sim.index}/${inputVal.length}`
+          : 'Ready';
+
+        // 2. Compact Single-Line Verdict Banner
+        if (app.sim.status === 'accepted') {
+          simVerdictBanner.className = 'shrink-0 rounded-lg px-3 py-1.5 border flex items-center gap-2 bg-emerald-50 border-emerald-400 text-emerald-900';
+          simVerdictBanner.title = app.sim.message;
+          simVerdictIcon.textContent = '✓';
+          simVerdictTitle.textContent = 'Accepted';
+          simVerdictDesc.textContent = app.sim.message;
+        } else if (app.sim.status === 'rejected') {
+          simVerdictBanner.className = 'shrink-0 rounded-lg px-3 py-1.5 border flex items-center gap-2 bg-rose-50 border-rose-400 text-rose-900';
+          simVerdictBanner.title = app.sim.message;
+          simVerdictIcon.textContent = '✕';
+          simVerdictTitle.textContent = 'Rejected';
+          simVerdictDesc.textContent = app.sim.message;
+        } else if (app.sim.status === 'error') {
+          simVerdictBanner.className = 'shrink-0 rounded-lg px-3 py-1.5 border flex items-center gap-2 bg-amber-50 border-amber-400 text-amber-900';
+          simVerdictBanner.title = app.sim.message;
+          simVerdictIcon.textContent = '!';
+          simVerdictTitle.textContent = 'Cannot Simulate';
+          simVerdictDesc.textContent = app.sim.message;
+        } else {
+          simVerdictBanner.className = 'hidden';
+          simVerdictBanner.title = '';
+        }
+
+        // 3. High-Contrast Active State Pill & Execution Trace Table
+        if (app.sim.active) {
+          traceActiveCount.textContent = `Current: ${formatStateSet(app.sim.activeStateIds)}`;
+          traceActiveCount.className = app.sim.status === 'accepted'
+            ? 'font-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-emerald-500/25 text-emerald-200 border border-emerald-400/50 whitespace-nowrap shrink-0'
+            : app.sim.status === 'rejected'
+              ? 'font-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-rose-500/25 text-rose-200 border border-rose-400/50 whitespace-nowrap shrink-0'
+              : 'font-mono text-[11px] font-bold px-2 py-0.5 rounded-full bg-indigo-500/30 text-indigo-100 border border-indigo-400/50 whitespace-nowrap shrink-0';
+        } else {
+          traceActiveCount.textContent = 'Current: —';
+          traceActiveCount.className = 'font-mono text-[11px] font-semibold px-2 py-0.5 rounded-full bg-slate-700 text-slate-300 border border-slate-600 whitespace-nowrap shrink-0';
+        }
+
+        traceTbody.innerHTML = '';
+        if (app.sim.history.length === 0) {
+          traceTbody.innerHTML = `
+            <tr>
+              <td colspan="4" class="py-10 text-center text-slate-600 font-sans text-sm">
+                Click <strong class="text-indigo-700">Step</strong> or <strong class="text-emerald-700">Run</strong> to trace execution
+              </td>
+            </tr>`;
+        } else {
+          app.sim.history.forEach((row, idx) => {
+            const isLatest = idx === app.sim.history.length - 1;
+            const tr = document.createElement('tr');
+
+            let rowCls = 'odd:bg-white even:bg-slate-50/90 text-slate-800';
+            let stateBadgeCls = 'font-bold text-slate-900';
+            let readBadgeCls = row.read === '—'
+              ? 'text-slate-400 font-semibold'
+              : 'inline-block min-w-[22px] px-1.5 py-0.5 rounded bg-slate-100 text-slate-900 border border-slate-300 font-bold';
+
+            if (isLatest) {
+              if (app.sim.status === 'accepted') {
+                rowCls = 'bg-emerald-50 border-l-4 border-l-emerald-500 text-slate-950 font-bold';
+                stateBadgeCls = 'inline-block px-2 py-0.5 rounded-md bg-emerald-600 text-white font-bold shadow-xs';
+              } else if (app.sim.status === 'rejected') {
+                rowCls = 'bg-rose-50 border-l-4 border-l-rose-500 text-slate-950 font-bold';
+                stateBadgeCls = 'inline-block px-2 py-0.5 rounded-md bg-rose-600 text-white font-bold shadow-xs';
+              } else {
+                rowCls = 'bg-indigo-50 border-l-4 border-l-indigo-600 text-slate-950 font-bold';
+                stateBadgeCls = 'inline-block px-2 py-0.5 rounded-md bg-indigo-600 text-white font-bold shadow-xs';
+              }
+              if (row.read !== '—') {
+                readBadgeCls = 'inline-block min-w-[22px] px-1.5 py-0.5 rounded bg-indigo-600 text-white font-bold shadow-xs';
+              }
+            }
+
+            tr.className = rowCls;
+            tr.innerHTML = `
+              <td class="py-2 px-3 font-bold text-slate-700">${row.step}</td>
+              <td class="py-2 px-2 text-center"><span class="${readBadgeCls}">${escapeHtml(row.read)}</span></td>
+              <td class="py-2 px-2.5 text-slate-700 max-w-[210px] truncate" title="${escapeHtml(row.remaining)}">${escapeHtml(row.remaining)}</td>
+              <td class="py-2 px-3 text-right"><span class="${stateBadgeCls}">${escapeHtml(row.statesStr)}</span></td>
+            `;
+            traceTbody.appendChild(tr);
+          });
+          // Keep the newest execution step scrolled into view automatically
+          traceTbody.parentElement.parentElement.scrollTop = traceTbody.parentElement.parentElement.scrollHeight;
+        }
+      }
+
+      function escapeHtml(str) {
+        return String(str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+      }
+
+      // =========================================================================
+      // 12. BATCH RUNNER TABLE
+      // =========================================================================
+      function renderBatchTable() {
+        batchTbody.innerHTML = '';
+        app.batchRows.forEach((row, index) => {
+          const tr = document.createElement('tr');
+          tr.className = 'hover:bg-slate-50/80';
+
+          const tdInput = document.createElement('td');
+          tdInput.className = 'py-1.5 px-2.5';
+          const inputEl = document.createElement('input');
+          inputEl.type = 'text';
+          inputEl.value = row.input;
+          inputEl.placeholder = 'ε (empty)';
+          inputEl.className = 'w-full font-mono text-xs px-2 py-1 rounded-md border border-slate-200 focus:outline-none focus:ring-1 focus:ring-indigo-500 bg-white';
+          inputEl.addEventListener('input', (e) => {
+            app.batchRows[index].input = e.target.value;
+            app.batchRows[index].result = null;
+            tdResult.innerHTML = '<span class="text-[11px] text-slate-400">—</span>';
+          });
+          tdInput.appendChild(inputEl);
+
+          const tdResult = document.createElement('td');
+          tdResult.className = 'py-1.5 px-2 text-center';
+          if (row.result === null) {
+            tdResult.innerHTML = '<span class="text-[11px] text-slate-400">—</span>';
+          } else if (!row.result.valid) {
+            tdResult.innerHTML = `<span class="inline-block px-2 py-0.5 rounded-full text-[10px] font-bold bg-amber-100 text-amber-800">${escapeHtml(row.result.reason)}</span>`;
+          } else if (row.result.accepted) {
+            tdResult.innerHTML = '<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-800">Accept</span>';
+          } else {
+            tdResult.innerHTML = '<span class="inline-block px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-rose-100 text-rose-800">Reject</span>';
+          }
+
+          const tdDel = document.createElement('td');
+          tdDel.className = 'py-1.5 px-2 text-center';
+          const delBtn = document.createElement('button');
+          delBtn.type = 'button';
+          delBtn.className = 'text-slate-400 hover:text-rose-600 text-xs px-1.5 py-0.5 rounded cursor-pointer';
+          delBtn.textContent = '✕';
+          delBtn.title = 'Remove row';
+          delBtn.addEventListener('click', () => {
+            app.batchRows.splice(index, 1);
+            renderBatchTable();
+          });
+          tdDel.appendChild(delBtn);
+
+          tr.appendChild(tdInput);
+          tr.appendChild(tdResult);
+          tr.appendChild(tdDel);
+          batchTbody.appendChild(tr);
+        });
+      }
+
+      function runAllBatchTests() {
+        app.batchRows.forEach(row => {
+          row.result = evaluateStringQuietly(row.input);
+        });
+        renderBatchTable();
+        showToast(`Evaluated ${app.batchRows.length} test case${app.batchRows.length === 1 ? '' : 's'}`);
+      }
+
+      // =========================================================================
+      // 13. PRESETS, NEW CANVAS & JSON IMPORT / EXPORT
+      // =========================================================================
+      function loadPreset(presetKey) {
+        const preset = PRESETS[presetKey];
+        if (!preset) return;
+
+        app.automatonMode = preset.mode;
+        app.customAlphabet = null;
+        app.states = preset.states.map(s => ({ ...s }));
+        app.transitions = preset.transitions.map(t => ({ ...t, symbols: [...t.symbols] }));
+        app.nextStateNum = app.states.length;
+        app.nextTransNum = app.transitions.length;
+        app.selectedStateId = null;
+        app.selectedTransitionId = null;
+        app.pendingTransitionFromId = null;
+        app.undoStack = [];
+        app.redoStack = [];
+        updateUndoRedoButtons();
+
+        simInput.value = preset.sampleInput;
+        app.batchRows = preset.batchTests.map(str => ({ input: str, result: null }));
+
+        resetSimulation();
+        renderBatchTable();
+        recenterCanvas();
+      }
+
+      /**
+       * Generates a complete, reachable random DFA with 2–5 states arranged on a
+       * convex polygon so arrows and labels stay clean, plus random test inputs.
+       */
+      function generateRandomDfa() {
+        if (app.states.length > 0 || app.transitions.length > 0) {
+          pushUndoSnapshot();
+        } else {
+          app.undoStack = [];
+          app.redoStack = [];
+          updateUndoRedoButtons();
+        }
+
+        const stateCount = Math.floor(Math.random() * 4) + 2; // 2, 3, 4, or 5 states
+        // Pick equally among binary, two-letter, and three-letter alphabets
+        const alphabetChoices = [
+          ['0', '1'],
+          ['a', 'b'],
+          ['x', 'y', 'z']
+        ];
+        const alphabet = alphabetChoices[Math.floor(Math.random() * alphabetChoices.length)];
+        const hasDedicatedTrap = Math.random() < 0.35;
+        const trapIndex = hasDedicatedTrap ? stateCount - 1 : -1;
+
+        // Place states evenly on a convex ellipse with q0 on the far left for its start arrow
+        const centerX = 350;
+        const centerY = 230;
+        const rx = stateCount === 2 ? 120 : stateCount === 3 ? 170 : stateCount === 4 ? 185 : 195;
+        const ry = stateCount === 2 ? 0 : stateCount === 3 ? 130 : stateCount === 4 ? 135 : 150;
+
+        const states = [];
+        for (let i = 0; i < stateCount; i++) {
+          const angle = Math.PI + (2 * Math.PI * i) / stateCount;
+          states.push({
+            id: `s${i}`,
+            label: `q${i}`,
+            x: Math.round(centerX + rx * Math.cos(angle)),
+            y: Math.round(centerY + ry * Math.sin(angle)),
+            isInitial: i === 0,
+            isAccepting: false
+          });
+        }
+
+        // Choose accepting states (at least 1 accepting, at least 1 non-accepting)
+        const nonTrapIndices = [];
+        for (let i = 0; i < stateCount; i++) {
+          if (i !== trapIndex) nonTrapIndices.push(i);
+        }
+        nonTrapIndices.forEach(idx => {
+          states[idx].isAccepting = Math.random() < 0.4;
+        });
+        if (!nonTrapIndices.some(idx => states[idx].isAccepting)) {
+          const pick = nonTrapIndices[Math.floor(Math.random() * nonTrapIndices.length)];
+          states[pick].isAccepting = true;
+        }
+        if (states.every(s => s.isAccepting)) {
+          states[Math.floor(Math.random() * stateCount)].isAccepting = false;
+        }
+
+        // Build complete deterministic transitions while keeping every state reachable from q0
+        const usedSlots = new Map();
+        for (let i = 0; i < stateCount; i++) {
+          usedSlots.set(i, new Set());
+        }
+        const edgePairs = new Map();
+
+        const assignEdge = (fromIdx, toIdx, sym) => {
+          usedSlots.get(fromIdx).add(sym);
+          const key = `${states[fromIdx].id}->${states[toIdx].id}`;
+          if (!edgePairs.has(key)) {
+            edgePairs.set(key, { from: states[fromIdx].id, to: states[toIdx].id, symbols: [] });
+          }
+          edgePairs.get(key).symbols.push(sym);
+        };
+
+        // Reserve absorbing self-loops on a dedicated trap state so it stays non-accepting
+        if (trapIndex !== -1) {
+          alphabet.forEach(sym => assignEdge(trapIndex, trapIndex, sym));
+        }
+
+        // Random spanning tree rooted at q0 guarantees full reachability
+        const connected = [0];
+        for (let i = 1; i < stateCount; i++) {
+          const candidates = connected.filter(idx => usedSlots.get(idx).size < alphabet.length);
+          const parentIdx = candidates[Math.floor(Math.random() * candidates.length)];
+          const freeSymbols = alphabet.filter(sym => !usedSlots.get(parentIdx).has(sym));
+          const sym = freeSymbols[Math.floor(Math.random() * freeSymbols.length)];
+          assignEdge(parentIdx, i, sym);
+          if (i !== trapIndex) {
+            connected.push(i);
+          }
+        }
+
+        // Fill all remaining outgoing symbol slots randomly so the DFA is total/complete
+        for (let fromIdx = 0; fromIdx < stateCount; fromIdx++) {
+          alphabet.forEach(sym => {
+            if (!usedSlots.get(fromIdx).has(sym)) {
+              const toIdx = Math.floor(Math.random() * stateCount);
+              assignEdge(fromIdx, toIdx, sym);
+            }
+          });
+        }
+
+        const transitions = [];
+        let transIdx = 0;
+        edgePairs.forEach(({ from, to, symbols }) => {
+          transitions.push({
+            id: `t${transIdx++}`,
+            from,
+            to,
+            symbols: symbols.sort()
+          });
+        });
+
+        app.automatonMode = 'dfa';
+        app.customAlphabet = null;
+        app.states = states;
+        app.transitions = transitions;
+        app.nextStateNum = stateCount;
+        app.nextTransNum = transIdx;
+        app.selectedStateId = null;
+        app.selectedTransitionId = null;
+        app.pendingTransitionFromId = null;
+        tempTransitionLine.classList.add('hidden');
+
+        // Populate matching sample input and batch test strings over the chosen alphabet
+        const randomString = (len) => {
+          let out = '';
+          for (let k = 0; k < len; k++) {
+            out += alphabet[Math.floor(Math.random() * alphabet.length)];
+          }
+          return out;
+        };
+
+        simInput.value = randomString(Math.floor(Math.random() * 4) + 3);
+        const batchSet = new Set(['']);
+        let attempts = 0;
+        while (batchSet.size < 6 && attempts < 40) {
+          batchSet.add(randomString(Math.floor(Math.random() * 5) + 1));
+          attempts++;
+        }
+        app.batchRows = Array.from(batchSet).map(str => ({ input: str, result: null }));
+
+        // Reset dropdown so the user can pick "DFA: Random DFA" again to roll a new diagram
+        presetSelect.value = '';
+        resetSimulation();
+        renderBatchTable();
+        recenterCanvas();
+
+        const trapCount = computeTrapStateIds().size;
+        const trapNote = trapCount > 0 ? `, ${trapCount} trap` : '';
+        showToast(`Generated random DFA (${stateCount} states, Σ = {${alphabet.join(', ')}}${trapNote})`);
+      }
+
+      /**
+       * Generates a reachable, genuinely nondeterministic random NFA with 2–5 states
+       * over {0, 1}, {a, b}, or {x, y, z}, combining ε-transitions and/or branching paths.
+       */
+      function generateRandomNfa() {
+        if (app.states.length > 0 || app.transitions.length > 0) {
+          pushUndoSnapshot();
+        } else {
+          app.undoStack = [];
+          app.redoStack = [];
+          updateUndoRedoButtons();
+        }
+
+        const stateCount = Math.floor(Math.random() * 4) + 2; // 2, 3, 4, or 5 states
+        const alphabetChoices = [
+          ['0', '1'],
+          ['a', 'b'],
+          ['x', 'y', 'z']
+        ];
+        const alphabet = alphabetChoices[Math.floor(Math.random() * alphabetChoices.length)];
+        const useEpsilon = Math.random() < 0.65;
+
+        // Place states evenly on a convex ellipse with q0 on the far left for its start arrow
+        const centerX = 350;
+        const centerY = 230;
+        const rx = stateCount === 2 ? 120 : stateCount === 3 ? 170 : stateCount === 4 ? 185 : 195;
+        const ry = stateCount === 2 ? 0 : stateCount === 3 ? 130 : stateCount === 4 ? 135 : 150;
+
+        const states = [];
+        for (let i = 0; i < stateCount; i++) {
+          const angle = Math.PI + (2 * Math.PI * i) / stateCount;
+          states.push({
+            id: `s${i}`,
+            label: `q${i}`,
+            x: Math.round(centerX + rx * Math.cos(angle)),
+            y: Math.round(centerY + ry * Math.sin(angle)),
+            isInitial: i === 0,
+            isAccepting: false
+          });
+        }
+
+        // Choose accepting states (at least 1 accepting, at least 1 non-accepting)
+        states.forEach(s => {
+          s.isAccepting = Math.random() < 0.4;
+        });
+        if (!states.some(s => s.isAccepting)) {
+          states[Math.floor(Math.random() * stateCount)].isAccepting = true;
+        }
+        if (states.every(s => s.isAccepting)) {
+          states[Math.floor(Math.random() * stateCount)].isAccepting = false;
+        }
+
+        const edgePairs = new Map();
+        const symbolTargets = new Map();
+
+        const assignEdge = (fromIdx, toIdx, sym) => {
+          // Skip redundant ε self-loops to keep diagrams clean
+          if (fromIdx === toIdx && sym === EPSILON) return false;
+          const key = `${states[fromIdx].id}->${states[toIdx].id}`;
+          if (!edgePairs.has(key)) {
+            edgePairs.set(key, { from: states[fromIdx].id, to: states[toIdx].id, symbols: [] });
+          }
+          const symbols = edgePairs.get(key).symbols;
+          if (symbols.includes(sym)) return false;
+          symbols.push(sym);
+
+          if (sym !== EPSILON) {
+            const symKey = `${fromIdx}::${sym}`;
+            if (!symbolTargets.has(symKey)) {
+              symbolTargets.set(symKey, new Set());
+            }
+            symbolTargets.get(symKey).add(toIdx);
+          }
+          return true;
+        };
+
+        // Random spanning tree rooted at q0 guarantees every state is reachable
+        for (let i = 1; i < stateCount; i++) {
+          const parentIdx = Math.floor(Math.random() * i);
+          const sym = (useEpsilon && Math.random() < 0.3)
+            ? EPSILON
+            : alphabet[Math.floor(Math.random() * alphabet.length)];
+          assignEdge(parentIdx, i, sym);
+        }
+
+        // Add a balanced number of extra transitions so the graph stays readable
+        const extraTarget = stateCount === 2 ? 2 : stateCount + Math.floor(Math.random() * 2);
+        let addedExtra = 0;
+        let extraAttempts = 0;
+        while (addedExtra < extraTarget && extraAttempts < extraTarget * 6) {
+          extraAttempts++;
+          const fromIdx = Math.floor(Math.random() * stateCount);
+          const toIdx = Math.floor(Math.random() * stateCount);
+          const sym = (useEpsilon && fromIdx !== toIdx && Math.random() < 0.2)
+            ? EPSILON
+            : alphabet[Math.floor(Math.random() * alphabet.length)];
+          if (assignEdge(fromIdx, toIdx, sym)) {
+            addedExtra++;
+          }
+        }
+
+        const countEpsilonEdges = () => {
+          let count = 0;
+          edgePairs.forEach(({ symbols }) => {
+            if (symbols.includes(EPSILON)) count++;
+          });
+          return count;
+        };
+
+        const hasBranching = () => {
+          for (const targets of symbolTargets.values()) {
+            if (targets.size > 1) return true;
+          }
+          return false;
+        };
+
+        // Guarantee at least one non-self-loop ε-transition when generating an ε-NFA
+        if (useEpsilon && countEpsilonEdges() === 0) {
+          const fromIdx = Math.floor(Math.random() * stateCount);
+          const offset = 1 + Math.floor(Math.random() * (stateCount - 1));
+          const toIdx = (fromIdx + offset) % stateCount;
+          assignEdge(fromIdx, toIdx, EPSILON);
+        }
+
+        // Guarantee duplicate-symbol branching when not using ε (and often alongside ε too)
+        if ((!useEpsilon || Math.random() < 0.55) && !hasBranching()) {
+          const candidates = Array.from(symbolTargets.entries()).filter(([, targets]) => targets.size < stateCount);
+          if (candidates.length > 0) {
+            const [key, targets] = candidates[Math.floor(Math.random() * candidates.length)];
+            const [fromStr, sym] = key.split('::');
+            const fromIdx = Number(fromStr);
+            const remainingTargets = [];
+            for (let t = 0; t < stateCount; t++) {
+              if (!targets.has(t)) remainingTargets.push(t);
+            }
+            const toIdx = remainingTargets[Math.floor(Math.random() * remainingTargets.length)];
+            assignEdge(fromIdx, toIdx, sym);
+          } else {
+            const fromIdx = Math.floor(Math.random() * stateCount);
+            const sym = alphabet[Math.floor(Math.random() * alphabet.length)];
+            const t1 = Math.floor(Math.random() * stateCount);
+            const t2 = (t1 + 1 + Math.floor(Math.random() * (stateCount - 1))) % stateCount;
+            assignEdge(fromIdx, t1, sym);
+            assignEdge(fromIdx, t2, sym);
+          }
+        }
+
+        const transitions = [];
+        let transIdx = 0;
+        edgePairs.forEach(({ from, to, symbols }) => {
+          transitions.push({
+            id: `t${transIdx++}`,
+            from,
+            to,
+            symbols: symbols.sort((a, b) => (a === EPSILON ? 1 : b === EPSILON ? -1 : a.localeCompare(b)))
+          });
+        });
+
+        app.automatonMode = 'nfa';
+        app.customAlphabet = null;
+        app.states = states;
+        app.transitions = transitions;
+        app.nextStateNum = stateCount;
+        app.nextTransNum = transIdx;
+        app.selectedStateId = null;
+        app.selectedTransitionId = null;
+        app.pendingTransitionFromId = null;
+        tempTransitionLine.classList.add('hidden');
+
+        // Populate matching sample input and batch test strings over the chosen alphabet
+        const randomString = (len) => {
+          let out = '';
+          for (let k = 0; k < len; k++) {
+            out += alphabet[Math.floor(Math.random() * alphabet.length)];
+          }
+          return out;
+        };
+
+        simInput.value = randomString(Math.floor(Math.random() * 4) + 3);
+        const batchSet = new Set(['']);
+        let attempts = 0;
+        while (batchSet.size < 6 && attempts < 40) {
+          batchSet.add(randomString(Math.floor(Math.random() * 5) + 1));
+          attempts++;
+        }
+        app.batchRows = Array.from(batchSet).map(str => ({ input: str, result: null }));
+
+        // Reset dropdown so the user can pick "NFA: Random NFA" again to roll a new diagram
+        presetSelect.value = '';
+        resetSimulation();
+        renderBatchTable();
+        recenterCanvas();
+
+        const traits = [];
+        if (countEpsilonEdges() > 0) traits.push('with ε');
+        if (hasBranching()) traits.push('branching');
+        const traitNote = traits.length > 0 ? `, ${traits.join(', ')}` : '';
+        showToast(`Generated random NFA (${stateCount} states, Σ = {${alphabet.join(', ')}}${traitNote})`);
+      }
+
+      function startNewBlankCanvas(mode) {
+        app.automatonMode = mode === 'nfa' ? 'nfa' : 'dfa';
+        app.customAlphabet = null;
+        app.states = [];
+        app.transitions = [];
+        app.nextStateNum = 0;
+        app.nextTransNum = 0;
+        app.selectedStateId = null;
+        app.selectedTransitionId = null;
+        app.pendingTransitionFromId = null;
+        app.pan = { x: 0, y: 0 };
+        app.zoom = 1;
+        updateZoomUI();
+        app.undoStack = [];
+        app.redoStack = [];
+        updateUndoRedoButtons();
+
+        presetSelect.value = '';
+        simInput.value = '';
+        app.batchRows = [
+          { input: '', result: null },
+          { input: '0', result: null },
+          { input: '1', result: null }
+        ];
+
+        newCanvasModalBackdrop.classList.add('hidden');
+        setMode('add-state');
+        resetSimulation();
+        renderBatchTable();
+        renderDiagram();
+        showToast(`Created blank ${app.automatonMode.toUpperCase()} canvas — click to add q0`);
+      }
+
+      function exportAutomatonJson() {
+        const payload = {
+          app: 'DeltaFlow',
+          version: 2,
+          mode: app.automatonMode,
+          alphabet: Array.isArray(app.customAlphabet) ? [...app.customAlphabet] : null,
+          states: app.states,
+          transitions: app.transitions
+        };
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `deltaflow-${app.automatonMode}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+        showToast('Exported automaton JSON');
+      }
+
+      function importAutomatonJson(file) {
+        const reader = new FileReader();
+        reader.onload = (e) => {
+          try {
+            const parsed = JSON.parse(e.target.result);
+            if (!Array.isArray(parsed.states) || !Array.isArray(parsed.transitions)) {
+              throw new Error('Invalid format');
+            }
+            pushUndoSnapshot();
+            app.states = parsed.states.map((s, idx) => ({
+              id: String(s.id || `s_${idx}`),
+              label: String(s.label || `q${idx}`),
+              x: Number(s.x) || 150 + idx * 90,
+              y: Number(s.y) || 200,
+              isInitial: Boolean(s.isInitial),
+              isAccepting: Boolean(s.isAccepting)
+            }));
+            app.transitions = parsed.transitions.map((t, idx) => ({
+              id: String(t.id || `t_${idx}`),
+              from: String(t.from),
+              to: String(t.to),
+              symbols: Array.isArray(t.symbols) ? t.symbols.map(String) : [EPSILON]
+            }));
+            app.nextStateNum = app.states.length;
+            app.nextTransNum = app.transitions.length;
+
+            // Restore explicit alphabet if provided and valid
+            if (Array.isArray(parsed.alphabet)) {
+              app.customAlphabet = Array.from(new Set(
+                parsed.alphabet
+                  .map(sym => String(sym).trim())
+                  .filter(sym => sym.length === 1 && sym !== EPSILON)
+              )).sort();
+            } else {
+              app.customAlphabet = null;
+            }
+
+            const requestedMode = parsed.mode === 'nfa' ? 'nfa' : 'dfa';
+            if (requestedMode === 'dfa' && findDfaViolations().length > 0) {
+              app.automatonMode = 'nfa';
+              showToast('Imported in NFA Mode (nondeterminism detected)');
+            } else {
+              app.automatonMode = requestedMode;
+              showToast(`Imported ${app.automatonMode.toUpperCase()} automaton`);
+            }
+
+            app.selectedStateId = null;
+            app.selectedTransitionId = null;
+            app.pan = { x: 0, y: 0 };
+            app.zoom = 1;
+            updateZoomUI();
+            presetSelect.value = '';
+            resetSimulation();
+            renderDiagram();
+          } catch (err) {
+            showToast('Failed to import JSON file');
+          }
+        };
+        reader.readAsText(file);
+      }
+
+      // =========================================================================
+      // 14. EVENT LISTENERS BINDING
+      // =========================================================================
+      // Mode Switcher
+      modeBtnDfa.addEventListener('click', () => setAutomatonMode('dfa'));
+      modeBtnNfa.addEventListener('click', () => setAutomatonMode('nfa'));
+
+      // Complete DFA with Trap State
+      btnCompleteTrap.addEventListener('click', completeDfaWithTrapState);
+
+      // Tool buttons
+      document.querySelectorAll('.tool-btn').forEach(btn => {
+        btn.addEventListener('click', () => setMode(btn.dataset.mode));
+      });
+
+      // Undo / Redo buttons
+      btnUndo.addEventListener('click', undoAction);
+      btnRedo.addEventListener('click', redoAction);
+
+      // SVG Mouse & Touch events
+      svg.addEventListener('mousedown', (e) => handleCanvasStart(e.clientX, e.clientY, e.button));
+      window.addEventListener('mousemove', (e) => handleCanvasMove(e.clientX, e.clientY));
+      window.addEventListener('mouseup', handleCanvasEnd);
+
+      svg.addEventListener('touchstart', (e) => {
+        if (e.touches.length === 1) {
+          handleCanvasStart(e.touches[0].clientX, e.touches[0].clientY, 0);
+        }
+      }, { passive: true });
+      window.addEventListener('touchmove', (e) => {
+        if (e.touches.length === 1) {
+          handleCanvasMove(e.touches[0].clientX, e.touches[0].clientY);
+        }
+      }, { passive: true });
+      window.addEventListener('touchend', handleCanvasEnd);
+
+      // Inspector buttons
+      document.getElementById('btn-toggle-initial').addEventListener('click', () => {
+        if (app.selectedStateId) toggleInitialState(app.selectedStateId);
+      });
+      document.getElementById('btn-toggle-accepting').addEventListener('click', () => {
+        if (app.selectedStateId) toggleAcceptingState(app.selectedStateId);
+      });
+      document.getElementById('btn-rename-state').addEventListener('click', () => {
+        if (app.selectedStateId) openRenameStateModal(app.selectedStateId);
+      });
+      document.getElementById('btn-delete-selected').addEventListener('click', () => {
+        if (app.selectedStateId) deleteState(app.selectedStateId);
+      });
+      document.getElementById('btn-edit-trans').addEventListener('click', () => {
+        if (app.selectedTransitionId) openEditTransitionModal(app.selectedTransitionId);
+      });
+      document.getElementById('btn-delete-trans').addEventListener('click', () => {
+        if (app.selectedTransitionId) deleteTransition(app.selectedTransitionId);
+      });
+
+      // Context Menu buttons
+      document.getElementById('ctx-initial').addEventListener('click', () => {
+        if (app.contextMenuStateId) toggleInitialState(app.contextMenuStateId);
+        hideContextMenu();
+      });
+      document.getElementById('ctx-accepting').addEventListener('click', () => {
+        if (app.contextMenuStateId) toggleAcceptingState(app.contextMenuStateId);
+        hideContextMenu();
+      });
+      document.getElementById('ctx-rename').addEventListener('click', () => {
+        const id = app.contextMenuStateId;
+        hideContextMenu();
+        if (id) openRenameStateModal(id);
+      });
+      document.getElementById('ctx-delete').addEventListener('click', () => {
+        const id = app.contextMenuStateId;
+        hideContextMenu();
+        if (id) deleteState(id);
+      });
+
+      window.addEventListener('click', (e) => {
+        if (!contextMenu.contains(e.target)) hideContextMenu();
+      });
+
+      // Recenter button
+      document.getElementById('btn-recenter').addEventListener('click', recenterCanvas);
+
+      // Vertical Zoom Bar & Mouse-Wheel Zoom Controls
+      btnZoomIn.addEventListener('click', () => setZoom(app.zoom + ZOOM_STEP));
+      btnZoomOut.addEventListener('click', () => setZoom(app.zoom - ZOOM_STEP));
+
+      function commitTypedZoom() {
+        const raw = zoomPercentInput.value.replace(/%/g, '').trim();
+        const parsed = parseFloat(raw);
+        if (!Number.isNaN(parsed) && Number.isFinite(parsed)) {
+          const clampedPct = Math.max(MIN_ZOOM * 100, Math.min(MAX_ZOOM * 100, Math.round(parsed)));
+          setZoom(clampedPct / 100);
+        }
+        zoomPercentInput.value = `${Math.round(app.zoom * 100)}`;
+      }
+
+      zoomPercentInput.addEventListener('focus', () => {
+        zoomPercentInput.select();
+      });
+
+      zoomPercentInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          commitTypedZoom();
+          zoomPercentInput.blur();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          zoomPercentInput.value = `${Math.round(app.zoom * 100)}`;
+          zoomPercentInput.blur();
+        }
+      });
+
+      zoomPercentInput.addEventListener('blur', commitTypedZoom);
+
+      zoomTrackHit.addEventListener('mousedown', (e) => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        isDraggingZoomBar = true;
+        updateZoomFromTrackClientY(e.clientY);
+      });
+
+      zoomTrackHit.addEventListener('touchstart', (e) => {
+        if (e.touches.length !== 1) return;
+        e.stopPropagation();
+        isDraggingZoomBar = true;
+        updateZoomFromTrackClientY(e.touches[0].clientY);
+      }, { passive: true });
+
+      window.addEventListener('mousemove', (e) => {
+        if (isDraggingZoomBar) {
+          updateZoomFromTrackClientY(e.clientY);
+        }
+      });
+
+      window.addEventListener('touchmove', (e) => {
+        if (isDraggingZoomBar && e.touches.length === 1) {
+          updateZoomFromTrackClientY(e.touches[0].clientY);
+        }
+      }, { passive: true });
+
+      window.addEventListener('mouseup', () => {
+        isDraggingZoomBar = false;
+      });
+      window.addEventListener('touchend', () => {
+        isDraggingZoomBar = false;
+      });
+
+      svg.addEventListener('wheel', (e) => {
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? ZOOM_STEP * 0.8 : -ZOOM_STEP * 0.8;
+        setZoom(app.zoom + delta, e.clientX, e.clientY);
+      }, { passive: false });
+
+      // Prompt Modal events
+      document.getElementById('modal-close-x').addEventListener('click', closePromptModal);
+      document.getElementById('modal-cancel').addEventListener('click', closePromptModal);
+      modalEpsBtn.addEventListener('click', () => {
+        const val = modalInput.value.trim();
+        modalInput.value = val ? `${val}, ${EPSILON}` : EPSILON;
+        modalInput.focus();
+      });
+      modalConfirm.addEventListener('click', () => {
+        if (!activeModalSubmit) return;
+        const err = activeModalSubmit(modalInput.value);
+        if (err) {
+          modalError.textContent = err;
+          modalError.classList.remove('hidden');
+        } else {
+          closePromptModal();
+        }
+      });
+      modalInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          modalConfirm.click();
+        } else if (e.key === 'Escape') {
+          closePromptModal();
+        }
+      });
+
+      // DFA Conflict Modal events
+      document.getElementById('conflict-cancel-btn').addEventListener('click', () => {
+        conflictModalBackdrop.classList.add('hidden');
+      });
+      document.getElementById('conflict-clear-btn').addEventListener('click', () => {
+        conflictModalBackdrop.classList.add('hidden');
+        startNewBlankCanvas('dfa');
+      });
+
+      // New Canvas Modal events
+      document.getElementById('btn-new-canvas').addEventListener('click', () => {
+        newCanvasModalBackdrop.classList.remove('hidden');
+      });
+      document.getElementById('new-canvas-close-x').addEventListener('click', () => {
+        newCanvasModalBackdrop.classList.add('hidden');
+      });
+      document.getElementById('new-canvas-cancel-btn').addEventListener('click', () => {
+        newCanvasModalBackdrop.classList.add('hidden');
+      });
+      document.getElementById('btn-create-new-dfa').addEventListener('click', () => {
+        startNewBlankCanvas('dfa');
+      });
+      document.getElementById('btn-create-new-nfa').addEventListener('click', () => {
+        startNewBlankCanvas('nfa');
+      });
+
+      // Editable Alphabet (Σ) Modal events
+      alphabetDisplay.addEventListener('click', openAlphabetModal);
+      document.getElementById('alphabet-modal-close-x').addEventListener('click', closeAlphabetModal);
+      document.getElementById('alphabet-cancel-btn').addEventListener('click', closeAlphabetModal);
+      alphabetModalBackdrop.addEventListener('click', (e) => {
+        if (e.target === alphabetModalBackdrop) closeAlphabetModal();
+      });
+
+      const handleAddDraftSymbols = () => {
+        const raw = alphabetInput.value;
+        if (!raw.trim()) {
+          alphabetInput.focus();
+          return;
+        }
+        const err = addSymbolsToDraft(raw);
+        if (err) {
+          showAlphabetModalError(err);
+          return;
+        }
+        alphabetInput.value = '';
+        hideAlphabetModalError();
+        renderAlphabetChips();
+        alphabetInput.focus();
+      };
+
+      alphabetAddBtn.addEventListener('click', handleAddDraftSymbols);
+      alphabetInput.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          handleAddDraftSymbols();
+        } else if (e.key === 'Escape') {
+          e.preventDefault();
+          closeAlphabetModal();
+        }
+      });
+
+      document.querySelectorAll('.alphabet-preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const err = addSymbolsToDraft(btn.dataset.symbols || '');
+          if (err) {
+            showAlphabetModalError(err);
+            return;
+          }
+          hideAlphabetModalError();
+          renderAlphabetChips();
+        });
+      });
+
+      alphabetAutoBtn.addEventListener('click', () => {
+        if (app.customAlphabet !== null) {
+          pushUndoSnapshot();
+          app.customAlphabet = null;
+          resetSimulation();
+          renderDiagram();
+          const auto = getAlphabet();
+          showToast(
+            auto.length > 0
+              ? `Alphabet set to auto-detect: Σ = { ${auto.join(', ')} }`
+              : 'Alphabet set to auto-detect: Σ = { ∅ }'
+          );
+        }
+        closeAlphabetModal();
+      });
+
+      alphabetSaveBtn.addEventListener('click', () => {
+        // Also commit any un-added text currently typed in the input field
+        if (alphabetInput.value.trim()) {
+          const err = addSymbolsToDraft(alphabetInput.value);
+          if (err) {
+            showAlphabetModalError(err);
+            return;
+          }
+          alphabetInput.value = '';
+        }
+
+        const prevEffective = getAlphabet();
+        const nextSorted = Array.from(new Set(draftAlphabet)).sort();
+        const isSameEffective = prevEffective.length === nextSorted.length &&
+          prevEffective.every((sym, idx) => sym === nextSorted[idx]);
+        const isSameCustom = Array.isArray(app.customAlphabet) &&
+          app.customAlphabet.length === nextSorted.length &&
+          [...app.customAlphabet].sort().every((sym, idx) => sym === nextSorted[idx]);
+
+        if (!isSameEffective || !isSameCustom) {
+          pushUndoSnapshot();
+          app.customAlphabet = nextSorted;
+          presetSelect.value = '';
+          resetSimulation();
+          renderDiagram();
+          showToast(
+            nextSorted.length > 0
+              ? `Updated alphabet: Σ = { ${nextSorted.join(', ')} }`
+              : 'Updated alphabet: Σ = { ∅ }'
+          );
+        }
+        closeAlphabetModal();
+      });
+
+      // Keyboard Shortcuts
+      window.addEventListener('keydown', (e) => {
+        if (!modalBackdrop.classList.contains('hidden') ||
+            !conflictModalBackdrop.classList.contains('hidden') ||
+            !newCanvasModalBackdrop.classList.contains('hidden') ||
+            !alphabetModalBackdrop.classList.contains('hidden')) {
+          if (e.key === 'Escape') {
+            closePromptModal();
+            conflictModalBackdrop.classList.add('hidden');
+            newCanvasModalBackdrop.classList.add('hidden');
+            closeAlphabetModal();
+          }
+          return;
+        }
+
+        const activeTag = document.activeElement ? document.activeElement.tagName : '';
+        if (activeTag === 'INPUT' || activeTag === 'SELECT' || activeTag === 'TEXTAREA') return;
+
+        // Undo / Redo shortcuts (Ctrl+Z / Cmd+Z, Ctrl+Y / Cmd+Shift+Z)
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+          e.preventDefault();
+          if (e.shiftKey) redoAction();
+          else undoAction();
+          return;
+        }
+        if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+          e.preventDefault();
+          redoAction();
+          return;
+        }
+
+        if (e.key === 'v' || e.key === 'V') setMode('select');
+        if (e.key === 's' || e.key === 'S') setMode('add-state');
+        if (e.key === 't' || e.key === 'T') setMode('add-transition');
+        if (e.key === 'd' || e.key === 'D') setMode('delete');
+        if (e.key === '+' || e.key === '=') setZoom(app.zoom + ZOOM_STEP);
+        if (e.key === '-' || e.key === '_') setZoom(app.zoom - ZOOM_STEP);
+        if (e.key === '0') setZoom(1);
+        if (e.key === 'Backspace' || e.key === 'Delete') {
+          if (app.selectedStateId) deleteState(app.selectedStateId);
+          else if (app.selectedTransitionId) deleteTransition(app.selectedTransitionId);
+        }
+        if (e.key === 'Escape') {
+          app.selectedStateId = null;
+          app.selectedTransitionId = null;
+          app.pendingTransitionFromId = null;
+          tempTransitionLine.classList.add('hidden');
+          hideContextMenu();
+          renderDiagram();
+        }
+      });
+
+      // Header Presets, Export, Import, Clear
+      presetSelect.addEventListener('change', (e) => {
+        if (e.target.value === 'dfa_random') {
+          generateRandomDfa();
+        } else if (e.target.value === 'nfa_random') {
+          generateRandomNfa();
+        } else if (e.target.value) {
+          loadPreset(e.target.value);
+          showToast(`Loaded: ${PRESETS[e.target.value].name}`);
+        }
+      });
+
+      document.getElementById('btn-export').addEventListener('click', exportAutomatonJson);
+      document.getElementById('btn-import').addEventListener('click', () => {
+        document.getElementById('import-file-input').click();
+      });
+      document.getElementById('import-file-input').addEventListener('change', (e) => {
+        if (e.target.files && e.target.files[0]) {
+          importAutomatonJson(e.target.files[0]);
+          e.target.value = '';
+        }
+      });
+
+      document.getElementById('btn-clear').addEventListener('click', () => {
+        if (app.states.length > 0 || app.transitions.length > 0) {
+          pushUndoSnapshot();
+        }
+        app.customAlphabet = null;
+        app.states = [];
+        app.transitions = [];
+        app.nextStateNum = 0;
+        app.nextTransNum = 0;
+        app.selectedStateId = null;
+        app.selectedTransitionId = null;
+        app.pendingTransitionFromId = null;
+        app.pan = { x: 0, y: 0 };
+        app.zoom = 1;
+        updateZoomUI();
+        presetSelect.value = '';
+        resetSimulation();
+        renderDiagram();
+        showToast('Canvas cleared');
+      });
+
+      // Sidebar Tabs
+      const tabSingle = document.getElementById('tab-single');
+      const tabBatch = document.getElementById('tab-batch');
+      const panelSingle = document.getElementById('panel-single');
+      const panelBatch = document.getElementById('panel-batch');
+
+      tabSingle.addEventListener('click', () => {
+        tabSingle.className = 'sim-tab px-3.5 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 border-indigo-600 text-indigo-700 bg-white transition cursor-pointer';
+        tabBatch.className = 'sim-tab px-3.5 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition cursor-pointer';
+        panelSingle.classList.remove('hidden');
+        panelBatch.classList.add('hidden');
+      });
+
+      tabBatch.addEventListener('click', () => {
+        tabBatch.className = 'sim-tab px-3.5 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 border-indigo-600 text-indigo-700 bg-white transition cursor-pointer';
+        tabSingle.className = 'sim-tab px-3.5 py-1.5 text-xs font-semibold rounded-t-lg border-b-2 border-transparent text-slate-500 hover:text-slate-800 transition cursor-pointer';
+        panelBatch.classList.remove('hidden');
+        panelSingle.classList.add('hidden');
+      });
+
+      // Single Run Controls
+      simInput.addEventListener('input', () => resetSimulation());
+      document.getElementById('btn-clear-input').addEventListener('click', () => {
+        simInput.value = '';
+        resetSimulation();
+      });
+      btnSimBack.addEventListener('click', stepBack);
+      document.getElementById('btn-sim-step').addEventListener('click', stepForward);
+      document.getElementById('btn-sim-run').addEventListener('click', runAllInput);
+      document.getElementById('btn-sim-reset').addEventListener('click', resetSimulation);
+
+      // Batch Controls
+      document.getElementById('btn-batch-add').addEventListener('click', () => {
+        app.batchRows.push({ input: '', result: null });
+        renderBatchTable();
+      });
+      document.getElementById('btn-batch-run').addEventListener('click', runAllBatchTests);
+
+      // =========================================================================
+      // 15. INITIALIZATION
+      // =========================================================================
+      presetSelect.value = 'dfa_even_zeros';
+      loadPreset('dfa_even_zeros');
+      renderBatchTable();
+
+      // Re-center the initial template if layout dimensions change as styles or preview iframe settle
+      let lastInitW = svg.getBoundingClientRect().width;
+      let lastInitH = svg.getBoundingClientRect().height;
+      const recenterIfResized = () => {
+        const nextRect = svg.getBoundingClientRect();
+        if (nextRect.width !== lastInitW || nextRect.height !== lastInitH) {
+          lastInitW = nextRect.width;
+          lastInitH = nextRect.height;
+          recenterCanvas();
+        }
+      };
+      requestAnimationFrame(recenterIfResized);
+      window.addEventListener('load', recenterIfResized, { once: true });
+    })();
+  </script>
+</body>
+</html>
